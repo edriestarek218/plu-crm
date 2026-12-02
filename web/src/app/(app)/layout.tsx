@@ -11,6 +11,7 @@ import { currentDb, withTenant } from "@/server/tenant";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.mustChangePassword) redirect("/account/password");
   const jar = await cookies();
   const collapsed = jar.get("plu_sidebar")?.value === "collapsed";
   const brand = session.organizationId
@@ -53,6 +54,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   if (hasGrant(session, "crm.notifications", "read")) {
     links.push({ href: "/crm/notifications", label: "Notifications", workspace: "Customer service" });
+  }
+  if (hasGrant(session, "dashboard", "read")) {
+    links.push({ href: "/analytics", label: "Analytics", workspace: "Overview" });
+  }
+  if (hasGrant(session, "organization.users", "read") || hasGrant(session, "formula", "publish")) {
+    links.push({ href: "/admin/operations", label: "Operations", workspace: "Administration" });
   }
   if (hasGrant(session, "organization.users", "read")) {
     links.push({ href: "/admin/access", label: "Access", workspace: "Administration" });

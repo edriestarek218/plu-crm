@@ -184,7 +184,7 @@ function crumbsFor(pathname: string, links: ShellLink[]) {
     ];
   }
   if (pathname.startsWith("/crm")) {
-    const label = pathname.includes("inbox") ? "Inbox" : pathname.includes("tickets") ? "Tickets" : pathname.includes("channels") ? "Channels" : pathname.includes("notifications") ? "Notifications" : pathname.includes("follow-ups") ? "Follow-ups" : pathname.includes("tasks") ? "Tasks" : pathname.includes("pipeline") ? "Pipeline" : pathname.includes("leads") ? "Leads" : pathname.includes("contacts") ? "Contacts" : pathname.includes("settings") ? "Organization" : pathname.includes("admin") ? "Access" : "Customers";
+    const label = pathname.includes("inbox") ? "Inbox" : pathname.includes("tickets") ? "Tickets" : pathname.includes("channels") ? "Channels" : pathname.includes("notifications") ? "Notifications" : pathname.includes("follow-ups") ? "Follow-ups" : pathname.includes("tasks") ? "Tasks" : pathname.includes("pipeline") ? "Pipeline" : pathname.includes("leads") ? "Leads" : pathname.includes("contacts") ? "Contacts" : pathname.includes("analytics") ? "Analytics" : pathname.includes("operations") ? "Operations" : pathname.includes("settings") ? "Organization" : pathname.includes("admin") ? "Access" : "Customers";
     return [
       { href: "/", label: "Dashboard" },
       { href: pathname, label },

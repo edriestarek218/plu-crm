@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { canSeeFinance, isOwner, type Session } from "./access";
 import { db, sql } from "./db";
-import { roles, userRoles, users } from "./db/schema";
+import { authSessions, roles, userRoles, users } from "./db/schema";
 
 export type { Session };
 export { canSeeFinance, isOwner };
@@ -56,6 +56,7 @@ function sessionFromAccess(
     organizationName: organization?.name ?? null,
     synthetic: organization?.synthetic ?? false,
     grants: [...new Set(grants)],
+    mustChangePassword: "mustChangePassword" in user ? Boolean((user as { mustChangePassword?: boolean }).mustChangePassword) : false,
   };
 }
 
@@ -66,6 +67,13 @@ export async function getSession(): Promise<Session | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     const userId = String(payload.sub);
+    const sessionId = String(payload.sid ?? "");
+    if (!sessionId) return null;
+    const [live] = await db.select().from(authSessions).where(eq(authSessions.id, sessionId)).limit(1);
+    if (!live || live.revokedAt || live.expiresAt.getTime() < Date.now() || live.userId !== userId) return null;
+    if (Date.now() - live.lastSeenAt.getTime() > 30_000) {
+      await db.update(authSessions).set({ lastSeenAt: new Date() }).where(eq(authSessions.id, sessionId));
+    }
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user || !user.active) return null;
     const links = await db
@@ -74,18 +82,24 @@ export async function getSession(): Promise<Session | null> {
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
       .where(eq(userRoles.userId, user.id));
     const requested = jar.get("plu_org")?.value ?? null;
-    return sessionFromAccess(user, links.map((link) => link.code), await loadAccess(user.id), requested);
+    const session = sessionFromAccess(user, links.map((link) => link.code), await loadAccess(user.id), requested);
+    session.sessionId = sessionId;
+    session.mustChangePassword = user.mustChangePassword;
+    return session;
   } catch {
     return null;
   }
 }
 
 export async function setSession(session: Session) {
-  const token = await new SignJWT({ email: session.email, name: session.name })
+  const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
+  const [created] = await db.insert(authSessions).values({ userId: session.userId, expiresAt }).returning();
+  const token = await new SignJWT({ email: session.email, name: session.name, sid: created.id })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(session.userId)
     .setExpirationTime("12h")
     .sign(secret());
+  session.sessionId = created.id;
   const jar = await cookies();
   jar.set("plu_session", token, {
     httpOnly: true,
@@ -106,14 +120,21 @@ export async function setSession(session: Session) {
 }
 
 export async function clearSession() {
+  const session = await getSession();
+  if (session?.sessionId) await db.update(authSessions).set({ revokedAt: new Date() }).where(eq(authSessions.id, session.sessionId));
   const jar = await cookies();
   jar.delete("plu_session");
   jar.delete("plu_org");
 }
 
+export async function revokeUserSessions(userId: string) {
+  await db.update(authSessions).set({ revokedAt: new Date() }).where(eq(authSessions.userId, userId));
+}
+
 export async function authenticate(email: string, password: string): Promise<Session | null> {
   const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
   if (!user || !user.active) return null;
+  if (user.passwordExpiresAt && user.passwordExpiresAt.getTime() < Date.now()) return null;
   const ok = await bcrypt.compare(password, user.passwordHash);
   if (!ok) return null;
   const links = await db

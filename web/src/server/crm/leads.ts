@@ -193,7 +193,7 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
     const visible = await leadScope(session);
     const [existing] = await currentDb().select().from(leads).where(and(eq(leads.id, id), visible)).limit(1);
     if (!existing) return { ok: false as const, error: "Forbidden" };
-    if (input.expectedVersion !== undefined && input.expectedVersion !== existing.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
+    if (input.expectedVersion === undefined || input.expectedVersion !== existing.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
     const assigneeChanged = (input.assignedEmployeeId || null) !== existing.assignedEmployeeId;
     if (assigneeChanged && !hasGrant(session, "crm.leads", "assign") && !hasGrant(session, "crm.leads", "write")) {
       return { ok: false as const, error: "Forbidden" };
@@ -213,7 +213,7 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
       tags: splitTags(input.tags),
       recordVersion: sql`${leads.recordVersion} + 1`,
       updatedAt: new Date(),
-    }).where(and(eq(leads.id, id), input.expectedVersion === undefined ? undefined : eq(leads.recordVersion, input.expectedVersion))).returning();
+    }).where(and(eq(leads.id, id), eq(leads.recordVersion, input.expectedVersion ?? -1))).returning();
     if (!updated) return { ok: false as const, conflict: true, error: CONFLICT };
     await noteChange("lead", id, "updated", updated.recordVersion);
     await currentDb().insert(customerActivities).values({
@@ -238,7 +238,7 @@ export async function moveLeadStage(session: Session, id: string, stageId: strin
     if (!stage) return { ok: false as const, error: "That stage is not in this pipeline." };
     if (stage.kind === "lost" && !reason.trim()) return { ok: false as const, error: "A lost lead needs a reason." };
     if (stage.id === lead.stageId) return { ok: true as const };
-    if (expectedVersion !== undefined && expectedVersion !== lead.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
+    if (expectedVersion === undefined || expectedVersion !== lead.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
     const status = stage.kind === "won" ? "won" : stage.kind === "lost" ? "lost" : "open";
     const [moved] = await currentDb().update(leads).set({
       stageId: stage.id,
@@ -246,7 +246,7 @@ export async function moveLeadStage(session: Session, id: string, stageId: strin
       lostReason: stage.kind === "lost" ? reason.trim() : lead.lostReason,
       recordVersion: sql`${leads.recordVersion} + 1`,
       updatedAt: new Date(),
-    }).where(and(eq(leads.id, id), expectedVersion === undefined ? undefined : eq(leads.recordVersion, expectedVersion))).returning();
+    }).where(and(eq(leads.id, id), eq(leads.recordVersion, expectedVersion))).returning();
     if (!moved) return { ok: false as const, conflict: true, error: CONFLICT };
     await noteChange("lead", id, "stage", moved.recordVersion);
     await currentDb().insert(leadStageEvents).values({ leadId: id, fromStageId: lead.stageId, toStageId: stage.id, reason: reason.trim(), actorId: session.userId });

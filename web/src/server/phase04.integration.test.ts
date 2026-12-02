@@ -95,11 +95,12 @@ it("creates a customer once, a lead, a stage change, a task, and two follow-ups"
   expect(detail?.lead.title).toBe("Wedding roses");
   expect(detail?.customerName).toBe("هدى");
   const lost = detail?.stages.find((stage) => stage.kind === "lost");
-  expect((await moveLeadStage(owner, first.id, lost?.id ?? "", "")).ok).toBe(false);
-  expect((await moveLeadStage(owner, first.id, lost?.id ?? "", "Budget")).ok).toBe(true);
+  expect((await moveLeadStage(owner, first.id, lost?.id ?? "", "", detail?.lead.recordVersion)).ok).toBe(false);
+  expect((await moveLeadStage(owner, first.id, lost?.id ?? "", "Budget", detail?.lead.recordVersion)).ok).toBe(true);
   expect((await getLead(owner, first.id))?.history.length).toBe(2);
   const working = detail?.stages.find((stage) => stage.key === "working");
-  expect((await moveLeadStage(sales, first.id, working?.id ?? "", "")).ok).toBe(true);
+  const moved = await getLead(owner, first.id);
+  expect((await moveLeadStage(sales, first.id, working?.id ?? "", "", moved?.lead.recordVersion)).ok).toBe(true);
   const task = await listTasks(owner, { view: "open" });
   const createdTask = await createTask(owner, { title: "Send proposal", leadId: first.id, dueOn: "2000-01-01", assignedEmployeeId: salesEmployee });
   expect(createdTask.ok).toBe(true);

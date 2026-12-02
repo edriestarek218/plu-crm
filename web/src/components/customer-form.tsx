@@ -1,3 +1,6 @@
+"use client";
+
+import { useActionState } from "react";
 import type { CustomerInput } from "@/server/crm/customers";
 import { DirtyWatcher } from "@/components/dirty-watcher";
 import { IdempotencyField } from "@/components/idempotency-field";
@@ -12,14 +15,16 @@ export function CustomerForm({
   departments,
   submitLabel,
 }: {
-  action: (formData: FormData) => Promise<void>;
+  action: (state: { error?: string } | null | void, formData: FormData) => Promise<{ error?: string } | void | null>;
   customer?: { id: string; kind: string; displayName: string; status: string; email: string | null; phone: string | null; preferredLanguage: string; assignedEmployeeId: string | null; departmentId: string | null; acquisitionSource: string; tags: string[]; communicationPreferences: Record<string, boolean>; recordVersion?: number };
   employees: Choice[];
   departments: Choice[];
   submitLabel: string;
 }) {
+  const [state, formAction] = useActionState(action, null);
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-2">
+    <form action={formAction} className="grid gap-3 sm:grid-cols-2">
+      {state?.error ? <p className="sm:col-span-2 rounded border border-red-200 bg-white px-3 py-2 text-sm text-red-800">{state.error} Your typed values are still in this form. Reload the page to see the latest saved record.</p> : null}
       <DirtyWatcher />
       {customer ? <input type="hidden" name="id" value={customer.id} /> : <IdempotencyField />}
       {customer?.recordVersion ? <input type="hidden" name="expectedVersion" value={customer.recordVersion} /> : null}

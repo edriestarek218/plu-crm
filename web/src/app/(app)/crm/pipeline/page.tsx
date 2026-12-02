@@ -63,7 +63,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       <PipelineBoard
         action={moveLeadStageAction}
         stages={board.stages.map((stage) => ({ id: stage.id, name: stage.name, kind: stage.kind }))}
-        cards={board.rows.map(({ lead, customerName }) => ({ id: lead.id, stageId: lead.stageId, title: lead.title, businessNumber: lead.businessNumber, customerName, estimatedValue: lead.estimatedValue }))}
+        cards={board.rows.map(({ lead, customerName }) => ({ id: lead.id, stageId: lead.stageId, title: lead.title, businessNumber: lead.businessNumber, customerName, estimatedValue: lead.estimatedValue, recordVersion: lead.recordVersion }))}
       />
     </main>
   );

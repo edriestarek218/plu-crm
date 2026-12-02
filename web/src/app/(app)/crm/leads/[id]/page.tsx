@@ -85,6 +85,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             {hasGrant(session, "crm.leads", "write") ? (
               <form action={moveLeadStageAction} className="grid gap-3 sm:grid-cols-2">
                 <input type="hidden" name="id" value={lead.id} />
+                <input type="hidden" name="expectedVersion" value={lead.recordVersion} />
                 <input type="hidden" name="return" value={`/crm/leads/${lead.id}?tab=stage`} />
                 <label className="grid gap-1 text-sm">Stage
                   <select name="stageId" defaultValue={lead.stageId} className="rounded border border-line bg-white px-3 py-2">{detail.stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}</select>

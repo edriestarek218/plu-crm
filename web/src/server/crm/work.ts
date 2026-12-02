@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { customerActivities, customers, employees, followUps, leads, tasks } from "../db/schema";
+import { finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 import { getCustomer } from "./customers";
 import { leadVisible, reportingDate } from "./leads";
@@ -18,7 +19,7 @@ async function taskScope(session: Session) {
   return or(eq(tasks.assignedEmployeeId, employee.id), eq(leads.assignedEmployeeId, employee.id));
 }
 
-export async function createTask(session: Session, input: { title: string; description?: string; customerId?: string; leadId?: string; assignedEmployeeId?: string; dueOn?: string; priority?: string; notes?: string }) {
+export async function createTask(session: Session, input: { title: string; description?: string; customerId?: string; leadId?: string; assignedEmployeeId?: string; dueOn?: string; priority?: string; notes?: string; idempotencyKey?: string }) {
   if (!session.organizationId || !hasGrant(session, "crm.tasks", "write")) return { ok: false as const, error: "Forbidden" };
   const title = input.title.trim();
   if (!title) return { ok: false as const, error: "Enter a task title." };
@@ -35,6 +36,11 @@ export async function createTask(session: Session, input: { title: string; descr
       const allowed = await getCustomer(session, customerId);
       if (!allowed) return { ok: false as const, error: "The customer was not found." };
     }
+    const reserved = await reserveIdempotency(session, "task.create", input.idempotencyKey, `${title}|${input.leadId ?? ""}|${input.customerId ?? ""}`);
+    if (!reserved.fresh) {
+      if (reserved.conflict || !reserved.recordId) return { ok: false as const, error: "This task request was already submitted with different details." };
+      return { ok: true as const, id: reserved.recordId };
+    }
     const [created] = await currentDb().insert(tasks).values({
       title,
       description: input.description?.trim() ?? "",
@@ -46,6 +52,8 @@ export async function createTask(session: Session, input: { title: string; descr
       notes: input.notes?.trim() ?? "",
       createdBy: session.userId,
     }).returning();
+    await finishIdempotency(session, "task.create", input.idempotencyKey, created.id);
+    await noteChange("task", created.id, "created", 1);
     if (customerId) {
       await currentDb().insert(customerActivities).values({ customerId, leadId: input.leadId || null, taskId: created.id, kind: "system", eventType: "task.created", body: title, actorId: session.userId });
     }
@@ -53,7 +61,7 @@ export async function createTask(session: Session, input: { title: string; descr
   });
 }
 
-export async function completeTask(session: Session, id: string) {
+export async function completeTask(session: Session, id: string, expectedVersion: number) {
   if (!hasGrant(session, "crm.tasks", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const employee = await actorEmployee(session);
@@ -62,7 +70,7 @@ export async function completeTask(session: Session, id: string) {
       : employee
         ? eq(tasks.assignedEmployeeId, employee.id)
         : sql`false`;
-    const [task] = await currentDb().update(tasks).set({ status: "done", completedAt: new Date(), updatedAt: new Date() }).where(and(eq(tasks.id, id), eq(tasks.status, "open"), visible)).returning();
+    const [task] = await currentDb().update(tasks).set({ status: "done", completedAt: new Date(), recordVersion: sql`${tasks.recordVersion} + 1`, updatedAt: new Date() }).where(and(eq(tasks.id, id), eq(tasks.status, "open"), eq(tasks.recordVersion, expectedVersion), visible)).returning();
     if (!task) return { ok: false as const, error: "Forbidden" };
     if (task.customerId) {
       await currentDb().insert(customerActivities).values({ customerId: task.customerId, leadId: task.leadId, taskId: task.id, kind: "system", eventType: "task.completed", body: task.title, actorId: session.userId });

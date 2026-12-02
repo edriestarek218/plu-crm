@@ -13,6 +13,7 @@ import {
 } from "../db/schema";
 import { canReadField, saveConfigurableValue } from "../columns";
 import { CONFLICT, finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
+import { withDeadlockRetry } from "../ops/retry";
 import { currentDb, withTenant } from "../tenant";
 import { normalizeEmail, normalizePhone, splitTags } from "./identity";
 
@@ -64,6 +65,9 @@ async function scope(session: Session) {
   if (seesAllCustomers(session)) return undefined;
   const employee = await actorEmployee(session);
   if (!employee) return sql`false`;
+  if (hasGrant(session, "crm.customers", "team") && employee.teamId && !hasGrant(session, "crm.customers", "department") && !hasGrant(session, "crm.customers", "write")) {
+    return sql`${customers.assignedEmployeeId} = ${employee.id} or ${customers.assignedEmployeeId} in (select id from employees where team_id = ${employee.teamId} and organization_id = app_current_org())`;
+  }
   const departmentWide = hasGrant(session, "crm.customers", "department") || hasGrant(session, "crm.customers", "write");
   if (departmentWide && employee.departmentId) {
     return or(eq(customers.assignedEmployeeId, employee.id), eq(customers.departmentId, employee.departmentId));
@@ -267,20 +271,20 @@ export async function createCustomer(session: Session, input: CustomerInput) {
 export async function updateCustomer(session: Session, id: string, input: CustomerInput) {
   if (!hasGrant(session, "crm.customers", "write")) return { ok: false as const, error: "Forbidden" };
   if (!input.displayName.trim()) return { ok: false as const, error: "Enter the customer name." };
-  return withTenant(session, async () => {
+  return withDeadlockRetry(() => withTenant(session, async () => {
     const visible = await scope(session);
     const [existing] = await currentDb().select().from(customers).where(and(eq(customers.id, id), visible)).limit(1);
     if (!existing) return { ok: false as const, error: "Forbidden" };
-    if (input.expectedVersion !== undefined && input.expectedVersion !== existing.recordVersion) {
+    if (input.expectedVersion === undefined || input.expectedVersion !== existing.recordVersion) {
       return { ok: false as const, conflict: true, error: CONFLICT };
     }
-    const [updated] = await currentDb().update(customers).set({ ...storedCustomer(input), recordVersion: sql`${customers.recordVersion} + 1` }).where(and(eq(customers.id, id), input.expectedVersion === undefined ? undefined : eq(customers.recordVersion, input.expectedVersion))).returning();
+    const [updated] = await currentDb().update(customers).set({ ...storedCustomer(input), recordVersion: sql`${customers.recordVersion} + 1` }).where(and(eq(customers.id, id), eq(customers.recordVersion, input.expectedVersion))).returning();
     if (!updated) return { ok: false as const, conflict: true, error: CONFLICT };
     await noteChange("customer", id, "updated", updated.recordVersion);
     if (existing.assignedEmployeeId !== (input.assignedEmployeeId || null)) await recordActivity(session, id, "customer.assigned");
     await recordActivity(session, id, "customer.updated");
     return { ok: true as const };
-  });
+  }));
 }
 
 export async function archiveCustomer(session: Session, id: string) {

@@ -9,6 +9,8 @@ export type Session = {
   organizationName: string | null;
   synthetic: boolean;
   grants: string[];
+  sessionId?: string;
+  mustChangePassword?: boolean;
 };
 
 export class AccessError extends Error {

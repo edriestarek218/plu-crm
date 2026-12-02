@@ -1,6 +1,6 @@
 # Role and permission matrix
 
-Date: 2026-12-02. Grants below are the seeded tenant roles in `web/src/server/permissions.ts`. An owner can add a custom role at `/admin/access`. A custom role receives only grants that owner already has. It cannot include platform administration.
+Date: 2026-12-03. Grants below are the seeded tenant roles in `web/src/server/permissions.ts`. An owner can add a custom role at `/admin/access`. A custom role receives only grants that owner already has. It cannot include platform administration. A custom role may include `crm.customers:team`. That scope is applied only when the role does not already have department or customer-write access, so the seeded sales and manager roles stay as they are. Multiple roles are not combined: assigning a role replaces the person's role. The owner remains one active seat.
 
 `payroll` is not granted to any role, including owner. Platform administration has `platform.dashboard:read` and no tenant business grant. Grants are checked in the service functions, not only by hiding a link. A published formula is not edited in place. Export writes values, not formulas. Sales, marketing, manager, support, and employee do not receive the invoice dataset.
 

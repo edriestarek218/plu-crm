@@ -21,6 +21,17 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
   active: boolean("active").notNull().default(true),
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
+  passwordExpiresAt: timestamp("password_expires_at", { withTimezone: true }),
+});
+
+export const authSessions = pgTable("auth_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
 });
 
 export const roles = pgTable("roles", {
@@ -109,6 +120,37 @@ export const idempotencyKeys = pgTable("idempotency_keys", {
   requestHash: text("request_hash").notNull(),
   recordId: uuid("record_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const jobs = pgTable("jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  actorId: uuid("actor_id").notNull(),
+  jobType: text("job_type").notNull(),
+  status: text("status").notNull().default("queued"),
+  progress: integer("progress"),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  error: text("error").notNull().default(""),
+  idempotencyKey: text("idempotency_key").notNull().default(""),
+  attempts: integer("attempts").notNull().default(0),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const dashboardPreferences = pgTable("dashboard_preferences", {
+  organizationId: tenantColumn(),
+  userId: uuid("user_id").notNull(),
+  hidden: jsonb("hidden").$type<string[]>().notNull().default([]),
+  rangeKey: text("range_key").notNull().default("last_30_days"),
+  comparisonKey: text("comparison_key").notNull().default("previous"),
+});
+
+export const rateBuckets = pgTable("rate_buckets", {
+  bucket: text("bucket").primaryKey(),
+  hits: integer("hits").notNull().default(0),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const changeEvents = pgTable("change_events", {

@@ -29,7 +29,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             <p className="font-medium">{task.title}</p>
             <p className="text-ink/70">{customerName} {leadTitle ? `· ${leadTitle}` : ""} {task.dueOn ? `· due ${task.dueOn}` : ""}</p>
             {task.status === "open" && hasGrant(session, "crm.tasks", "write") ? (
-              <form action={completeTaskAction} className="mt-2"><input type="hidden" name="id" value={task.id} /><button className="underline" type="submit">Mark complete</button></form>
+              <form action={completeTaskAction} className="mt-2"><input type="hidden" name="id" value={task.id} /><input type="hidden" name="expectedVersion" value={task.recordVersion} /><button className="underline" type="submit">Mark complete</button></form>
             ) : null}
           </li>
         ))}

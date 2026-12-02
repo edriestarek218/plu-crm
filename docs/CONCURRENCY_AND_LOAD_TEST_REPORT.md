@@ -1,6 +1,6 @@
 # Concurrency and load test report
 
-Date: 2026-12-02. All figures below were measured on this machine. None are extrapolated.
+Date: 2026-12-03. All figures below were measured on this machine. None are extrapolated. The database waves in this file are not a 15-user HTTP load test.
 
 ## Environment
 
@@ -49,7 +49,9 @@ No connection error occurred. The pool maximum is 10, so the 30 and 50 waves que
 
 Two transactions updated the same customer where `record_version` matched the value read beforehand. One update changed 1 row. The other changed 0 rows. The stale write did not overwrite the first.
 
-The full Vitest suite after this change: 12 files, 71 tests, 138.54 seconds. It includes the customer idempotency replay, the conflicting replay, the stale version, the last-owner refusal, and the account-limit refusal. The same run measured the 10,000-invoice calculation at 36,822 ms and 306 queries. The previous clean run of that workload was 33,098 ms. Both are recorded. The difference is run-to-run variation on this machine, not a change to the published equations.
+Phase 06 Vitest: 13 files, 73 tests, 118.11 seconds. It includes the customer idempotency replay, the conflicting replay, the stale version, the last-owner refusal, the account-limit refusal, job claim, and team creation. The same run measured the 10,000-invoice calculation at 34,133 ms and 306 queries. The previous clean run of that workload was 33,098 ms, and the engineering-checkpoint run was 36,822 ms. The difference is run-to-run variation on this machine, not a change to the published equations. Deadlock retry is present for codes 40P01 and 40001. No deadlock was observed.
+
+Playwright on the production build: 14 passed. That suite does not generate the HTTP percentiles below.
 
 ## Targets
 
@@ -64,7 +66,7 @@ The full Vitest suite after this change: 12 files, 71 tests, 138.54 seconds. It 
 | Unintended duplicates | None in the idempotency test |
 | Unauthorized exposure | Not re-proved beyond the existing cross-tenant tests |
 | Connection exhaustion during the required workload | Not observed in the 50-transaction wave against a pool of 10 |
-| Unhandled deadlocks | None observed. There is no automatic deadlock retry |
+| Unhandled deadlocks | None observed. Repeatable transactions retry codes 40P01 and 40001 up to three times |
 
 Authorization denials and the intentional version conflict are separate from unexpected errors. The conflict check produced one successful update and one zero-row update.
 

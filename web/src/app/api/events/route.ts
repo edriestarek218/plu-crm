@@ -12,13 +12,19 @@ export async function GET(request: Request) {
   const stream = new ReadableStream({
     start(controller) {
       const timer = setInterval(() => {
-        void withTenant(session, () => changesSince(cursor)).then((rows) => {
-          for (const row of rows) {
-            cursor = row.createdAt;
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ entityType: row.entityType, recordId: row.recordId, changeType: row.changeType, recordVersion: row.recordVersion, at: row.createdAt.toISOString() })}\n\n`));
+        void getSession().then((current) => {
+          if (!current?.organizationId || current.sessionId !== session.sessionId) {
+            close();
+            return;
           }
+          return withTenant(current, () => changesSince(cursor)).then((rows) => {
+            for (const row of rows) {
+              cursor = row.createdAt;
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ entityType: row.entityType, recordId: row.recordId, changeType: row.changeType, recordVersion: row.recordVersion, at: row.createdAt.toISOString() })}\n\n`));
+            }
+          });
         }).catch(() => undefined);
-      }, 2000);
+      }, 15000);
       const close = () => {
         clearInterval(timer);
         controller.close();

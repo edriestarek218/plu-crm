@@ -1,7 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { authenticate, canSeeFinance, clearSession, isOwner, setSession } from "@/server/auth";
+import bcrypt from "bcryptjs";
+import { eq } from "drizzle-orm";
+import { authenticate, canSeeFinance, clearSession, isOwner, revokeUserSessions, setSession } from "@/server/auth";
+import { db } from "@/server/db";
+import { users } from "@/server/db/schema";
 import { commitImport, stageImport } from "@/server/import-workbook";
 import { parseDecimalInput, updateManualCosts } from "@/server/invoices";
 import {
@@ -37,6 +41,18 @@ export async function loginAction(formData: FormData) {
     redirect("/login?error=1");
   }
   clearFailures(bucket);
+  await setSession(session);
+  redirect("/");
+}
+
+export async function changePasswordAction(formData: FormData) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const next = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (next.length < 12 || next !== confirm) redirect("/account/password?error=1");
+  await db.update(users).set({ passwordHash: await bcrypt.hash(next, 12), mustChangePassword: false, passwordExpiresAt: null }).where(eq(users.id, session.userId));
+  await revokeUserSessions(session.userId);
   await setSession(session);
   redirect("/");
 }

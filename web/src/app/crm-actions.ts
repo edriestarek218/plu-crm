@@ -32,18 +32,18 @@ function customerInput(formData: FormData) {
   };
 }
 
-export async function createCustomerAction(formData: FormData) {
+export async function createCustomerAction(_prev: { error?: string } | null | void, formData: FormData) {
   const session = await requireUser();
   const result = await createCustomer(session, customerInput(formData));
-  if (!result.ok) redirect(`/crm/customers/new?error=${encodeURIComponent(result.error)}`);
+  if (!result.ok) return { error: result.error };
   redirect(`/crm/customers/${result.id}`);
 }
 
-export async function updateCustomerAction(formData: FormData) {
+export async function updateCustomerAction(_prev: { error?: string } | null | void, formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
   const result = await updateCustomer(session, id, customerInput(formData));
-  if (!result.ok) redirect(`/crm/customers/${id}?error=${encodeURIComponent(result.error)}`);
+  if (!result.ok) return { error: result.error };
   redirect(`/crm/customers/${id}?saved=1`);
 }
 
@@ -160,7 +160,8 @@ export async function updateLeadAction(formData: FormData) {
 export async function moveLeadStageAction(formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
-  const result = await moveLeadStage(session, id, String(formData.get("stageId") ?? ""), String(formData.get("reason") ?? ""));
+  const version = Number(formData.get("expectedVersion") ?? "");
+  const result = await moveLeadStage(session, id, String(formData.get("stageId") ?? ""), String(formData.get("reason") ?? ""), Number.isFinite(version) ? version : undefined);
   const returnTo = String(formData.get("return") ?? "");
   const back = returnTo || `/crm/leads/${id}`;
   if (!result.ok) redirect(withQuery(back, "error", result.error));
@@ -193,7 +194,7 @@ export async function createTaskAction(formData: FormData) {
 
 export async function completeTaskAction(formData: FormData) {
   const session = await requireUser();
-  const result = await completeTask(session, String(formData.get("id") ?? ""));
+  const result = await completeTask(session, String(formData.get("id") ?? ""), Number(formData.get("expectedVersion") ?? 0));
   if (!result.ok) redirect(`/crm/tasks?error=${encodeURIComponent(result.error)}`);
   redirect("/crm/tasks?view=done");
 }

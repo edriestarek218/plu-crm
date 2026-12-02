@@ -17,6 +17,7 @@ import {
   messages,
   notifications,
 } from "../db/schema";
+import { finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 
 const PAGE = 25;
@@ -68,7 +69,7 @@ export async function listChannels(session: Session) {
   return withTenant(session, () => currentDb().select().from(channels).orderBy(asc(channels.name)));
 }
 
-export async function createConversation(session: Session, input: { subject: string; customerId?: string; channelId?: string; departmentId?: string; priority?: string; participantKey?: string }) {
+export async function createConversation(session: Session, input: { subject: string; customerId?: string; channelId?: string; departmentId?: string; priority?: string; participantKey?: string; idempotencyKey?: string }) {
   if (!session.organizationId || !hasGrant(session, "crm.conversations", "write")) return { ok: false as const, error: "Forbidden" };
   const subject = input.subject.trim();
   if (!subject) return { ok: false as const, error: "Enter a subject." };
@@ -99,6 +100,12 @@ export async function createConversation(session: Session, input: { subject: str
         }
       }
     }
+    const reserved = await reserveIdempotency(session, "conversation.create", input.idempotencyKey, `${subject}|${input.customerId ?? ""}`);
+    if (!reserved.fresh) {
+      if (reserved.conflict || !reserved.recordId) return { ok: false as const, error: "This conversation request was already submitted with different details." };
+      const [prior] = await currentDb().select().from(conversations).where(eq(conversations.id, reserved.recordId)).limit(1);
+      return { ok: true as const, id: reserved.recordId, businessNumber: prior?.businessNumber ?? "" };
+    }
     const businessNumber = await nextConversationNumber(session.organizationId!);
     const [created] = await currentDb().insert(conversations).values({
       businessNumber,
@@ -110,6 +117,8 @@ export async function createConversation(session: Session, input: { subject: str
       priority: ["low", "high", "urgent"].includes(input.priority ?? "") ? input.priority! : "normal",
       createdBy: session.userId,
     }).returning();
+    await finishIdempotency(session, "conversation.create", input.idempotencyKey, created.id);
+    await noteChange("conversation", created.id, "created", 1);
     await currentDb().insert(conversationEvents).values({ conversationId: created.id, kind: "status", toValue: "new", actorId: session.userId, reason: "Created" });
     if (created.customerId) {
       await currentDb().insert(customerActivities).values({ customerId: created.customerId, kind: "system", eventType: "conversation.created", body: created.businessNumber, actorId: session.userId });
@@ -219,7 +228,7 @@ export async function getConversation(session: Session, id: string, before?: str
   });
 }
 
-export async function recordMessage(session: Session, input: { conversationId: string; direction: string; body: string; draft?: boolean; externalRef?: string; provenance?: string }) {
+export async function recordMessage(session: Session, input: { conversationId: string; direction: string; body: string; draft?: boolean; externalRef?: string; provenance?: string; idempotencyKey?: string }) {
   if (!hasGrant(session, "crm.messages", "write")) return { ok: false as const, error: "Forbidden" };
   const direction = input.direction === "in" ? "in" : "out";
   if (input.draft && direction !== "out") return { ok: false as const, error: "A draft is an outgoing note that has not been sent." };
@@ -229,6 +238,11 @@ export async function recordMessage(session: Session, input: { conversationId: s
     const visible = await conversationScope(session);
     const [conversation] = await currentDb().select().from(conversations).where(and(eq(conversations.id, input.conversationId), visible)).limit(1);
     if (!conversation) return { ok: false as const, error: "Forbidden" };
+    const reserved = await reserveIdempotency(session, "message.record", input.idempotencyKey, `${conversation.id}|${direction}|${body}`);
+    if (!reserved.fresh) {
+      if (reserved.conflict || !reserved.recordId) return { ok: false as const, error: "This message request was already submitted with different details." };
+      return { ok: true as const, id: reserved.recordId, delivered: false as const };
+    }
     if (input.externalRef) {
       const [existing] = await currentDb().select({ id: messages.id }).from(messages).where(eq(messages.externalRef, input.externalRef)).limit(1);
       if (existing) return { ok: false as const, error: "That external reference is already recorded." };
@@ -244,6 +258,8 @@ export async function recordMessage(session: Session, input: { conversationId: s
       senderLabel: direction === "out" ? "Staff" : "Participant",
       createdBy: session.userId,
     }).returning();
+    await finishIdempotency(session, "message.record", input.idempotencyKey, created.id);
+    await noteChange("message", created.id, "recorded", 1);
     if (!input.draft) {
       await currentDb().update(conversations).set({ lastMessageAt: created.createdAt, lastActivityAt: created.createdAt, updatedAt: new Date() }).where(eq(conversations.id, conversation.id));
       if (conversation.customerId) {
