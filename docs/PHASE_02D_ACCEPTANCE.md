@@ -1,6 +1,6 @@
 # Phase 02D — Configuration acceptance
 
-Date: 2026-12-02. Phase 03 has not been started.
+Date: 2026-12-02. The configuration baseline in this note is unchanged. Phase 03 is recorded in `PHASE_03_DATA_EXCHANGE.md`.
 
 This pass checked the configuration and calculation foundation and hardened two behaviors. It did not rescan the workbooks, publish a new financial rule, or add a CRM page.
 

@@ -257,6 +257,7 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await expect(page.getByRole("heading", { name: renamedLabel })).toBeVisible();
   await page.getByLabel("Hidden").uncheck();
   await page.getByRole("button", { name: "Save column" }).click();
+  await expect(page.getByText("Configuration saved")).toBeVisible();
   await page.goto("/finance/invoices");
   await expect(page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" }).getByLabel(`${renamedLabel} for #INV-SAMPLE-100`)).toHaveValue("kept-value");
   await page.goto("/studio/columns?dataset=sales_invoice");

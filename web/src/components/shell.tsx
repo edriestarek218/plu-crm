@@ -55,7 +55,7 @@ export function Shell({
               <p className="mt-2 text-[11px] leading-4 text-porcelain/70">Working name. Not a statement of legal clearance.</p>
             )}
           </div>
-          <nav className="mt-5 grid gap-1" aria-label="Workspaces">
+          <nav className="mt-5 grid min-h-0 flex-1 content-start gap-1 overflow-y-auto" aria-label="Workspaces">
             {workspaces.map((group) => (
               <div key={group.name} className="grid gap-1">
                 {collapsed ? null : <p className="px-3 pt-3 text-[11px] uppercase tracking-[0.14em] text-gold/80">{group.name}</p>}
@@ -167,6 +167,25 @@ function crumbsFor(pathname: string, links: ShellLink[]) {
     return [
       { href: "/", label: "Dashboard" },
       { href: "/studio/equations", label: "Equations" },
+    ];
+  }
+  if (pathname.startsWith("/crm/customers/")) {
+    return [
+      { href: "/", label: "Dashboard" },
+      { href: "/crm/customers", label: "Customers" },
+      { href: pathname, label: "Profile" },
+    ];
+  }
+  if (pathname.startsWith("/crm")) {
+    return [
+      { href: "/", label: "Dashboard" },
+      { href: pathname, label: pathname.includes("contacts") ? "Contacts" : "Customers" },
+    ];
+  }
+  if (pathname.startsWith("/exchange")) {
+    return [
+      { href: "/", label: "Dashboard" },
+      { href: "/exchange", label: "Data exchange" },
     ];
   }
   if (pathname.startsWith("/finance/invoices")) {

@@ -471,6 +471,175 @@ export const formulaEvents = pgTable("formula_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const exchangeProfiles = pgTable(
+  "exchange_profiles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    datasetKey: text("dataset_key").notNull(),
+    name: text("name").notNull(),
+    sourceLabel: text("source_label").notNull().default(""),
+    fileFormat: text("file_format").notNull(),
+    headerRow: integer("header_row").notNull().default(1),
+    worksheet: text("worksheet").notNull().default(""),
+    identityFields: jsonb("identity_fields").$type<string[]>().notNull().default(["department", "invoice_number"]),
+    defaults: jsonb("defaults").$type<Record<string, string>>().notNull().default({}),
+    importMode: text("import_mode").notNull().default("upsert"),
+    version: integer("version").notNull().default(1),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("exchange_profiles_org_name").on(table.organizationId, table.name)],
+);
+
+export const exchangeProfileFields = pgTable("exchange_profile_fields", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  profileId: uuid("profile_id")
+    .notNull()
+    .references(() => exchangeProfiles.id),
+  version: integer("version").notNull(),
+  sourceHeader: text("source_header").notNull(),
+  fieldKey: text("field_key").notNull(),
+  required: boolean("required").notNull().default(false),
+});
+
+export const exchangeProfileEvents = pgTable("exchange_profile_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  profileId: uuid("profile_id")
+    .notNull()
+    .references(() => exchangeProfiles.id),
+  version: integer("version").notNull(),
+  actorId: uuid("actor_id").references(() => users.id),
+  action: text("action").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const exchangeJobs = pgTable("exchange_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  datasetKey: text("dataset_key").notNull(),
+  profileId: uuid("profile_id").references(() => exchangeProfiles.id),
+  profileVersion: integer("profile_version"),
+  actorId: uuid("actor_id").references(() => users.id),
+  direction: text("direction").notNull(),
+  fileName: text("file_name").notNull().default(""),
+  fileToken: text("file_token").notNull().default(""),
+  sourceLabel: text("source_label").notNull().default(""),
+  importMode: text("import_mode").notNull().default(""),
+  status: text("status").notNull(),
+  summary: jsonb("summary").$type<Record<string, number>>().notNull().default({}),
+  errors: jsonb("errors").$type<{ row: number; reason: string }[]>().notNull().default([]),
+  calculationStatus: text("calculation_status").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  payloadDeletedAt: timestamp("payload_deleted_at", { withTimezone: true }),
+});
+
+export const exchangeJobRows = pgTable("exchange_job_rows", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  jobId: uuid("job_id")
+    .notNull()
+    .references(() => exchangeJobs.id),
+  sourceRow: integer("source_row").notNull(),
+  payload: jsonb("payload").$type<Record<string, string | null>>().notNull(),
+  action: text("action").notNull(),
+  reason: text("reason").notNull().default(""),
+  matchCount: integer("match_count").notNull().default(0),
+});
+
+export const customers = pgTable(
+  "customers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    kind: text("kind").notNull().default("individual"),
+    displayName: text("display_name").notNull(),
+    status: text("status").notNull().default("active"),
+    email: text("email"),
+    emailNormalized: text("email_normalized"),
+    phone: text("phone"),
+    phoneNormalized: text("phone_normalized"),
+    preferredLanguage: text("preferred_language").notNull().default(""),
+    assignedEmployeeId: uuid("assigned_employee_id").references(() => employees.id),
+    departmentId: uuid("department_id").references(() => departments.id),
+    acquisitionSource: text("acquisition_source").notNull().default(""),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    communicationPreferences: jsonb("communication_preferences").$type<Record<string, boolean>>().notNull().default({}),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("customers_org_name").on(table.organizationId, table.displayName),
+    index("customers_org_email").on(table.organizationId, table.emailNormalized),
+    index("customers_org_phone").on(table.organizationId, table.phoneNormalized),
+  ],
+);
+
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    name: text("name").notNull(),
+    jobTitle: text("job_title").notNull().default(""),
+    email: text("email"),
+    emailNormalized: text("email_normalized"),
+    phone: text("phone"),
+    phoneNormalized: text("phone_normalized"),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    communicationPreferences: jsonb("communication_preferences").$type<Record<string, boolean>>().notNull().default({}),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("contacts_org_customer").on(table.organizationId, table.customerId)],
+);
+
+export const customerExternalRefs = pgTable(
+  "customer_external_refs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    sourceLabel: text("source_label").notNull(),
+    externalId: text("external_id").notNull(),
+    entityType: text("entity_type").notNull().default("customer"),
+    provenance: text("provenance").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("customer_external_refs_source").on(table.organizationId, table.sourceLabel, table.entityType, table.externalId)],
+);
+
+export const customerActivities = pgTable(
+  "customer_activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    contactId: uuid("contact_id"),
+    kind: text("kind").notNull(),
+    eventType: text("event_type").notNull(),
+    body: text("body").notNull().default(""),
+    actorId: uuid("actor_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("customer_activities_customer").on(table.organizationId, table.customerId, table.createdAt)],
+);
+
 export const auditEvents = pgTable("audit_events", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").default(sql`app_current_org()`).references(() => organizations.id),

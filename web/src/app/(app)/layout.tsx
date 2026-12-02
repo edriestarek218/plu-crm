@@ -23,8 +23,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       })
     : null;
   const links: ShellLink[] = [{ href: "/", label: "Dashboard", workspace: "Overview" }];
+  if (hasGrant(session, "crm.customers", "read")) {
+    links.push({ href: "/crm/customers", label: "Customers", workspace: "CRM" });
+  }
+  if (hasGrant(session, "crm.contacts", "read")) {
+    links.push({ href: "/crm/contacts", label: "Contacts", workspace: "CRM" });
+  }
   if (hasGrant(session, "finance.invoices", "read")) {
     links.push({ href: "/finance/invoices", label: "Sales invoices", workspace: "Finance" });
+  }
+  if (hasGrant(session, "import", "commit") || hasGrant(session, "finance.invoices", "export")) {
+    links.push({ href: "/exchange", label: "Data exchange", workspace: "Finance" });
   }
   if (hasGrant(session, "studio", "read")) {
     links.push({ href: "/studio/columns", label: "Columns", workspace: "Configuration" });

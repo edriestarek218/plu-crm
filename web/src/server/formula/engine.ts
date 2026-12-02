@@ -117,11 +117,32 @@ export type Calculated = {
   error?: string;
 };
 
+export function aggregationGroupKeys(expression: string): string[][] {
+  const groups: string[][] = [];
+  function walk(node: Expr) {
+    if (node.type === "call" && node.name === "count_where") groups.push(node.args);
+    if (node.type === "call" && node.name === "sum_where") groups.push(node.args.slice(1));
+    if (node.type === "if") {
+      walk(node.cond);
+      walk(node.then);
+      walk(node.else);
+    }
+    if (node.type === "binary") {
+      walk(node.left);
+      walk(node.right);
+    }
+    if (node.type === "is_blank") walk(node.value);
+    if (node.type === "fn") node.args.forEach(walk);
+  }
+  walk(parseFormula(expression));
+  return groups;
+}
+
 export function calculateRows(
   formulas: FormulaDef[],
   records: Record<string, string | null>[],
   fieldTypes?: Record<string, string>,
-  options?: { freeze?: boolean[] },
+  options?: { freeze?: boolean[]; only?: Set<number> },
 ): Calculated[][] {
   const ordered = orderFormulas(formulas);
   const compiled = ordered.map((formula) => ({ ...formula, ast: parseFormula(formula.expression) as Expr }));
@@ -130,6 +151,7 @@ export function calculateRows(
 
   for (const formula of compiled) {
     rows.forEach((row, index) => {
+      if (options?.only && !options.only.has(index)) return;
       if (options?.freeze?.[index]) {
         results[index].push({
           fieldKey: formula.outputFieldKey,

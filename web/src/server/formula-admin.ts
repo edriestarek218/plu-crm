@@ -281,6 +281,9 @@ export async function createDraftEquation(
   },
 ) {
   if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (input.datasetKey === "customer" || input.datasetKey === "contact") {
+    return { ok: false as const, error: "Calculated columns are available for sales invoices. Customer calculations are not enabled." };
+  }
   const key = input.key.trim();
   if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(key)) return { ok: false as const, error: "Use an equation identifier such as EQ-NOTE-001." };
   return withTenant(session, async () => {

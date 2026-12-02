@@ -19,7 +19,7 @@ import {
   formulas,
   salesInvoices,
 } from "./db/schema";
-import { calculateRows, type FormulaDef } from "./formula/engine";
+import { aggregationGroupKeys, calculateRows, type FormulaDef } from "./formula/engine";
 
 const dup = alias(currentCalculations, "dup");
 const gp = alias(currentCalculations, "gp");
@@ -82,11 +82,28 @@ export async function loadPublishedFormulas(executor: typeof db = currentDb()): 
 
 const LEDGER_RESULTS = new Set(["duplicate_count", "calculated_gp", "exception_status"]);
 
+export type RecalcScope = {
+  recordIds?: string[];
+  changedFields?: string[];
+};
+
+export type RecalcStats = {
+  queries: number;
+  calculations: number;
+  persistedRows: number;
+  persistedResults: number;
+};
+
 export async function recalculateAll(executor: typeof db = currentDb()) {
-  await recalculateDataset("sales_invoice", executor);
+  return recalculateDataset("sales_invoice", executor);
 }
 
-export async function recalculateDataset(datasetKey: string, executor: typeof db = currentDb()) {
+export async function recalculateDataset(
+  datasetKey: string,
+  executor: typeof db = currentDb(),
+  scope?: RecalcScope,
+): Promise<RecalcStats> {
+  const stats: RecalcStats = { queries: 0, calculations: 0, persistedRows: 0, persistedResults: 0 };
   const published = await executor
     .select({
       key: formulas.key,
@@ -99,101 +116,67 @@ export async function recalculateDataset(datasetKey: string, executor: typeof db
     .innerJoin(formulaVersions, eq(formulaVersions.id, formulas.publishedVersionId))
     .innerJoin(datasets, eq(datasets.id, formulas.datasetId))
     .where(eq(datasets.key, datasetKey));
-  if (published.length === 0) return;
+  stats.queries += 1;
+  if (published.length === 0) return stats;
   const prepared = await prepareRecords(executor, datasetKey);
-  if (prepared.records.length === 0) return;
+  stats.queries += 4;
+  if (prepared.records.length === 0) return stats;
   const defs: FormulaDef[] = published.map((formula) => ({
     key: formula.key,
     outputFieldKey: formula.outputFieldKey,
     expression: formula.expression,
     versionId: formula.versionId,
   }));
-  const results = calculateRows(defs, prepared.records, prepared.fieldTypes, { freeze: prepared.freeze });
+  const only = affectedIndexes(prepared.ids, prepared.records, defs, scope);
+  const results = calculateRows(defs, prepared.records, prepared.fieldTypes, { freeze: prepared.freeze, only });
+  stats.calculations = results.reduce((sum, row) => sum + row.length, 0);
   const dependencies = await executor
     .select()
     .from(formulaDependencies)
     .where(inArray(formulaDependencies.versionId, published.map((formula) => formula.versionId)));
+  stats.queries += 1;
   const inputs = new Map<string, string[]>();
   for (const dependency of dependencies) {
     inputs.set(dependency.versionId, [...(inputs.get(dependency.versionId) ?? []), dependency.fieldKey]);
   }
+  const ledgerRows: (typeof currentCalculations.$inferInsert)[] = [];
+  const snapshotRows: (typeof calculationSnapshots.$inferInsert)[] = [];
+  const resultRows: (typeof calculationResults.$inferInsert)[] = [];
+  const historyRows: (typeof calculationResultHistory.$inferInsert)[] = [];
+  const persisted = new Set<number>();
   for (let index = 0; index < prepared.records.length; index += 1) {
-    if (prepared.freeze[index]) continue;
+    if (prepared.freeze[index] || results[index].length === 0) continue;
     for (const result of results[index]) {
       const formula = published.find((item) => item.versionId === result.versionId && item.outputFieldKey === result.fieldKey);
       if (!formula) continue;
+      persisted.add(index);
       const snapshot = Object.fromEntries((inputs.get(result.versionId) ?? []).map((key) => [key, prepared.records[index][key] ?? null]));
+      let status = result.status;
+      let errorMessage = result.error ?? null;
       if (result.status === "ok" && datasetKey === "sales_invoice" && LEDGER_RESULTS.has(result.fieldKey)) {
-        await executor
-          .insert(currentCalculations)
-          .values({
-            invoiceId: prepared.ids[index],
-            fieldKey: result.fieldKey,
-            formulaVersionId: result.versionId,
-            resultNumeric: result.numeric,
-            resultText: result.text,
-            inputSnapshot: snapshot,
-          })
-          .onConflictDoUpdate({
-            target: [currentCalculations.invoiceId, currentCalculations.fieldKey],
-            set: {
-              formulaVersionId: result.versionId,
-              resultNumeric: result.numeric,
-              resultText: result.text,
-              inputSnapshot: snapshot,
-              calculatedAt: new Date(),
-            },
-          });
-        await executor.insert(calculationSnapshots).values({
+        const row = {
           invoiceId: prepared.ids[index],
           fieldKey: result.fieldKey,
           formulaVersionId: result.versionId,
           resultNumeric: result.numeric,
           resultText: result.text,
           inputSnapshot: snapshot,
-        });
+        };
+        ledgerRows.push(row);
+        snapshotRows.push(row);
       }
-      let status = result.status;
-      let errorMessage = result.error ?? null;
       if (result.status === "ok" && !LEDGER_RESULTS.has(result.fieldKey)) {
         const field = prepared.calculatedFields.find((item) => item.key === result.fieldKey);
         if (field) {
           const written = await writeCalculatedFieldValue(executor, field, prepared.ids[index], result.text ?? result.numeric);
+          stats.queries += 2;
           if (!written.ok) {
             status = "error";
             errorMessage = written.error;
           }
         }
       }
-      await executor
-        .insert(calculationResults)
-        .values({
-          organizationId: prepared.organizationIds[index],
-          datasetKey,
-          recordId: prepared.ids[index],
-          formulaId: formula.formulaId,
-          formulaVersionId: result.versionId,
-          fieldKey: result.fieldKey,
-          resultNumeric: status === "ok" ? result.numeric : null,
-          resultText: status === "ok" ? result.text : null,
-          status,
-          errorMessage,
-          inputSnapshot: snapshot,
-        })
-        .onConflictDoUpdate({
-          target: [calculationResults.organizationId, calculationResults.datasetKey, calculationResults.recordId, calculationResults.fieldKey],
-          set: {
-            formulaId: formula.formulaId,
-            formulaVersionId: result.versionId,
-            resultNumeric: status === "ok" ? result.numeric : null,
-            resultText: status === "ok" ? result.text : null,
-            status,
-            errorMessage,
-            inputSnapshot: snapshot,
-            calculatedAt: new Date(),
-          },
-        });
-      await executor.insert(calculationResultHistory).values({
+      const stored = {
         organizationId: prepared.organizationIds[index],
         datasetKey,
         recordId: prepared.ids[index],
@@ -205,9 +188,103 @@ export async function recalculateDataset(datasetKey: string, executor: typeof db
         status,
         errorMessage,
         inputSnapshot: snapshot,
-      });
+      };
+      resultRows.push(stored);
+      historyRows.push(stored);
     }
   }
+  stats.persistedRows = persisted.size;
+  stats.persistedResults = resultRows.length;
+  stats.queries += await flushCalculations(executor, ledgerRows, snapshotRows, resultRows, historyRows);
+  return stats;
+}
+
+function affectedIndexes(
+  ids: string[],
+  records: Record<string, string | null>[],
+  defs: FormulaDef[],
+  scope?: RecalcScope,
+) {
+  if (!scope?.recordIds) return undefined;
+  const wanted = new Set(scope.recordIds);
+  const selected = new Set<number>();
+  ids.forEach((id, index) => {
+    if (wanted.has(id)) selected.add(index);
+  });
+  const groups = defs.flatMap((formula) => aggregationGroupKeys(formula.expression));
+  const relevant = !scope.changedFields || groups.some((keys) => keys.some((key) => scope.changedFields?.includes(key)));
+  if (!relevant || groups.length === 0) return selected;
+  const tuples = new Set<string>();
+  for (const index of selected) {
+    for (const keys of groups) tuples.add(keys.map((key) => records[index][key] ?? "").join("\u0000"));
+  }
+  records.forEach((record, index) => {
+    for (const keys of groups) {
+      if (tuples.has(keys.map((key) => record[key] ?? "").join("\u0000"))) selected.add(index);
+    }
+  });
+  return selected;
+}
+
+async function flushCalculations(
+  executor: typeof db,
+  ledgerRows: (typeof currentCalculations.$inferInsert)[],
+  snapshotRows: (typeof calculationSnapshots.$inferInsert)[],
+  resultRows: (typeof calculationResults.$inferInsert)[],
+  historyRows: (typeof calculationResultHistory.$inferInsert)[],
+) {
+  let queries = 0;
+  const calculatedAt = new Date();
+  for (const chunk of chunks(ledgerRows, 400)) {
+    await executor
+      .insert(currentCalculations)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: [currentCalculations.invoiceId, currentCalculations.fieldKey],
+        set: {
+          formulaVersionId: sql`excluded.formula_version_id`,
+          resultNumeric: sql`excluded.result_numeric`,
+          resultText: sql`excluded.result_text`,
+          inputSnapshot: sql`excluded.input_snapshot`,
+          calculatedAt,
+        },
+      });
+    queries += 1;
+  }
+  for (const chunk of chunks(snapshotRows, 400)) {
+    await executor.insert(calculationSnapshots).values(chunk);
+    queries += 1;
+  }
+  for (const chunk of chunks(resultRows, 400)) {
+    await executor
+      .insert(calculationResults)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: [calculationResults.organizationId, calculationResults.datasetKey, calculationResults.recordId, calculationResults.fieldKey],
+        set: {
+          formulaId: sql`excluded.formula_id`,
+          formulaVersionId: sql`excluded.formula_version_id`,
+          resultNumeric: sql`excluded.result_numeric`,
+          resultText: sql`excluded.result_text`,
+          status: sql`excluded.status`,
+          errorMessage: sql`excluded.error_message`,
+          inputSnapshot: sql`excluded.input_snapshot`,
+          calculatedAt,
+        },
+      });
+    queries += 1;
+  }
+  for (const chunk of chunks(historyRows, 400)) {
+    await executor.insert(calculationResultHistory).values(chunk);
+    queries += 1;
+  }
+  return queries;
+}
+
+function chunks<T>(rows: T[], size: number) {
+  const groups: T[][] = [];
+  for (let index = 0; index < rows.length; index += size) groups.push(rows.slice(index, index + size));
+  return groups;
 }
 
 async function prepareRecords(executor: typeof db, datasetKey: string) {
@@ -512,6 +589,9 @@ async function updateManualCostsInTenant(
     },
     after: { actual_delivery_expense: actual.value, other_direct_expenses: other.value },
   });
-  await recalculateAll(database);
+  await recalculateDataset("sales_invoice", database, {
+    recordIds: [invoiceId],
+    changedFields: ["actual_delivery_expense", "other_direct_expenses"],
+  });
   return { ok: true as const };
 }

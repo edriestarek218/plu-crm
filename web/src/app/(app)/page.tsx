@@ -2,12 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasGrant } from "@/server/access";
 import { getSession, isOwner } from "@/server/auth";
+import { customerMetrics } from "@/server/crm/customers";
 import { invoiceMetrics } from "@/server/invoices";
 
 export default async function DashboardPage() {
   const session = await getSession();
   if (!session) redirect("/login");
   const metrics = await invoiceMetrics(session);
+  const people = await customerMetrics(session);
   const statusCount = (label: string) => metrics?.statuses.find((row) => row.label === label)?.count ?? 0;
 
   return (
@@ -18,6 +20,19 @@ export default async function DashboardPage() {
         {session.organizationName ?? "No tenant is assigned to this account."} This home shows only records your role is allowed to read.
       </p>
 
+      {people ? (
+        <section className="mt-8" aria-label="Customers">
+          <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Customers</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric label="Customers" value={String(people.customers)} />
+            <Metric label="Individuals" value={String(people.individuals)} />
+            <Metric label="Businesses" value={String(people.businesses)} />
+            <Metric label="Contacts" value={String(people.contacts)} />
+          </div>
+          {people.customers === 0 ? <p className="mt-4 text-sm text-ink/75">No customers are stored for this organization.</p> : null}
+          <Link href="/crm/customers" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">Open customers</Link>
+        </section>
+      ) : null}
       {metrics ? (
         <section className="mt-8" aria-label="Invoice ledger">
           <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Sales invoice ledger</h2>

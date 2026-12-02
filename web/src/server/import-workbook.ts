@@ -6,7 +6,7 @@ import { hasGrant, type Session } from "./access";
 import { saveConfigurableValue, validateFieldValue } from "./columns";
 import { currentDb, withTenant } from "./tenant";
 import { auditEvents, datasets, fieldPermissions, fields, importBatchRows, importBatches, importFieldMappings, salesInvoices } from "./db/schema";
-import { recalculateAll } from "./invoices";
+import { recalculateDataset } from "./invoices";
 
 export { HEADER_TO_FIELD };
 
@@ -197,6 +197,7 @@ async function commitImportInTenant(session: Session, batchId: string) {
       error: "Some invoice numbers already have more than one row. Update those rows individually. Nothing was saved.",
     };
   }
+  const touched: string[] = [];
   for (const row of rows) {
       const payload = row.payload as Record<string, string | null>;
       const [existing] = await database
@@ -249,6 +250,7 @@ async function commitImportInTenant(session: Session, batchId: string) {
         if (!inserted) throw new Error("The invoice row was not stored.");
         invoiceId = inserted.id;
       }
+      touched.push(invoiceId);
       for (const [key, value] of Object.entries(payload)) {
         if (!key.startsWith("extra:") || value === null || value === "") continue;
         const [field] = await database
@@ -270,6 +272,9 @@ async function commitImportInTenant(session: Session, batchId: string) {
       entityId: batchId,
       after: { department: batch.department, rows: rows.length, fileName: batch.fileName },
     });
-  await recalculateAll(database);
+  await recalculateDataset("sales_invoice", database, {
+    recordIds: touched,
+    changedFields: ["department", "invoice_number", "amount", "material_packaging_cost", "actual_delivery_expense", "other_direct_expenses"],
+  });
   return { ok: true as const };
 }

@@ -1,0 +1,35 @@
+export type DatasetContract = {
+  key: string;
+  label: string;
+  enabled: boolean;
+  identity: string[];
+  identitySets?: string[][];
+};
+
+/** Future datasets are registered here and are not offered as working imports. */
+export const DATASET_CONTRACTS: DatasetContract[] = [
+  { key: "sales_invoice", label: "Sales invoices", enabled: true, identity: ["department", "invoice_number"] },
+  { key: "customer", label: "Customers", enabled: true, identity: ["id"], identitySets: [["id"], ["external_source", "external_id"]] },
+  { key: "contact", label: "Contacts", enabled: true, identity: ["id"], identitySets: [["id"], ["customer_id", "email"], ["customer_id", "phone"]] },
+  { key: "lead", label: "Leads", enabled: false, identity: [] },
+  { key: "external_order", label: "External orders", enabled: false, identity: [] },
+  { key: "external_invoice", label: "External invoices", enabled: false, identity: [] },
+  { key: "invoice_line", label: "Invoice line items", enabled: false, identity: [] },
+  { key: "product", label: "Products and services", enabled: false, identity: [] },
+  { key: "direct_cost", label: "Direct costs", enabled: false, identity: [] },
+  { key: "employee", label: "Employees", enabled: false, identity: [] },
+  { key: "marketing_record", label: "Marketing records", enabled: false, identity: [] },
+  { key: "partner", label: "Partners", enabled: false, identity: [] },
+  { key: "kpi_result", label: "KPI results", enabled: false, identity: [] },
+  { key: "monthly_result", label: "Historical monthly results", enabled: false, identity: [] },
+  { key: "ticket", label: "Tickets and conversation history", enabled: false, identity: [] },
+];
+
+export function datasetContract(key: string) {
+  return DATASET_CONTRACTS.find((contract) => contract.key === key);
+}
+
+export const EXCHANGE_FILE_BYTES = 5_000_000;
+export const EXCHANGE_ROW_LIMIT = 20_000;
+export const EXCHANGE_COLUMN_LIMIT = 80;
+export const CLEAR_TOKEN = "(clear)";

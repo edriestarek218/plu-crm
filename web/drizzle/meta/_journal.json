@@ -36,6 +36,20 @@
       "when": 1796228000000,
       "tag": "0004_equation_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796232000000,
+      "tag": "0005_data_exchange",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796236000000,
+      "tag": "0006_customers",
+      "breakpoints": true
     }
   ]
 }

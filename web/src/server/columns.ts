@@ -373,6 +373,9 @@ export async function createCalculatedField(
   },
 ) {
   if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (input.datasetKey === "customer" || input.datasetKey === "contact") {
+    return { ok: false as const, error: "Calculated columns are available for sales invoices. Customer calculations are not enabled." };
+  }
   const key = input.key.trim();
   if (!/^[a-z][a-z0-9_]*$/.test(key)) return { ok: false as const, error: "Column key must be a lowercase identifier." };
   if (!(CALCULATED_OUTPUT_TYPES as readonly string[]).includes(input.dataType)) {
@@ -604,12 +607,12 @@ export async function saveConfigurableValue(
       if (existing) await currentDb().update(fieldValues).set(assignment).where(eq(fieldValues.id, existing.id));
       else await currentDb().insert(fieldValues).values({ fieldId: field.id, recordId, ...assignment });
     }
-    if (!options.viaImport && !options.skipRecalc) await recalculateDependents(field.datasetId, [field.key]);
+    if (!options.viaImport && !options.skipRecalc) await recalculateDependents(field.datasetId, [field.key], recordId);
     return { ok: true as const };
   });
 }
 
-async function recalculateDependents(datasetId: string, fieldKeys: string[]) {
+async function recalculateDependents(datasetId: string, fieldKeys: string[], recordId?: string) {
   if (!fieldKeys.length) return;
   const used = await currentDb()
     .select({ fieldKey: formulaDependencies.fieldKey })
@@ -622,7 +625,7 @@ async function recalculateDependents(datasetId: string, fieldKeys: string[]) {
   const [dataset] = await currentDb().select({ key: datasets.key }).from(datasets).where(eq(datasets.id, datasetId)).limit(1);
   if (!dataset) return;
   const { recalculateDataset } = await import("./invoices");
-  await recalculateDataset(dataset.key);
+  await recalculateDataset(dataset.key, currentDb(), recordId ? { recordIds: [recordId], changedFields: fieldKeys } : undefined);
 }
 
 export async function writeCalculatedFieldValue(
@@ -834,7 +837,7 @@ export async function saveInvoiceFieldValues(session: Session, invoiceId: string
       const saved = await saveConfigurableValue(session, entry.fieldId, invoiceId, entry.raw, { skipRecalc: true });
       if (!saved.ok) return saved;
     }
-    if (datasetId) await recalculateDependents(datasetId, keys);
+    if (datasetId) await recalculateDependents(datasetId, keys, invoiceId);
     return { ok: true as const };
   });
 }

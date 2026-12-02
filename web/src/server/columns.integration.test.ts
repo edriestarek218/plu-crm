@@ -55,6 +55,8 @@ beforeAll(async () => {
   devOrg = orgs.find((org) => org.key === "plu-dev")?.id ?? "";
   labOrg = orgs.find((org) => org.key === "isolation-lab")?.id ?? "";
   await admin`TRUNCATE TABLE
+    customer_activities, customer_external_refs, contacts, customers,
+    exchange_job_rows, exchange_jobs, exchange_profile_fields, exchange_profile_events, exchange_profiles,
     field_values, field_permissions, field_revisions,
     calculation_snapshots, current_calculations, formula_test_results, formula_dependencies,
     formula_test_cases, formula_versions, formulas, import_batch_rows, sales_invoices,
