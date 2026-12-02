@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createTicketAction } from "@/app/comm-actions";
+import { IdempotencyField } from "@/components/idempotency-field";
 import { RecordSearch } from "@/components/record-search";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
@@ -19,6 +20,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
       <p className="mt-3 text-sm leading-6 text-ink/75">A ticket can exist without a conversation or a lead. Creating one does not change a lead stage.</p>
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       <form action={createTicketAction} className="mt-6 grid gap-3">
+        <IdempotencyField />
         <input type="hidden" name="conversationId" value={params.conversation ?? ""} />
         <input type="hidden" name="leadId" value={params.lead ?? ""} />
         {params.customer ? <input type="hidden" name="customerId" value={params.customer} /> : <RecordSearch kind="customer" name="customerId" label="Customer" />}

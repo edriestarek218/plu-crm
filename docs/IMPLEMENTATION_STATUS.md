@@ -14,9 +14,10 @@ Date: 2026-12-02.
 
 - Customers, contacts, leads, the sales pipeline, tasks, and follow-ups. The customer profile shows the related records. Dashboard counts are stored totals. Estimated pipeline value is not treated as revenue.
 - Unified Inbox, locally recorded conversations and messages, and customer tickets. External providers and AI replies are not connected. The customer profile includes conversations and tickets.
+- Owner administration for accounts, roles, and the organization active-account limit. Record versions, idempotency keys, and a tenant-scoped change stream. The engineering record is `plu/docs/PRODUCTION_ENGINEERING_STANDARDS.md`.
 
 ## Not started
 
-Payroll, month-end, and the missing monthly-results source stay blocked. No ERP or messaging provider is connected. Role-based executive reporting remains Phase 06.
+Payroll, month-end, and the missing monthly-results source stay blocked. No ERP or messaging provider is connected. HTTP soak, structured request logs, and page skeletons across every screen remain open. Role-based executive reporting remains Phase 06.
 
 The phase record is `plu/docs/PHASE_05_COMPLETE_COMMUNICATIONS.md`. Phase 04 remains `plu/docs/PHASE_04_COMPLETE_CRM.md`.

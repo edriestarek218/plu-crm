@@ -34,6 +34,8 @@ test("owner manages a customer and a contact, and other roles stay outside", asy
   await page.screenshot({ path: path.join(shots, "phase04a-profile-desktop.png"), fullPage: true });
 
   await page.getByRole("link", { name: "Customers", exact: true }).first().click();
+  await page.getByLabel("Search").fill(name);
+  await page.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByRole("cell", { name })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase04a-customers-desktop.png"), fullPage: true });
   await page.setViewportSize({ width: 820, height: 1100 });

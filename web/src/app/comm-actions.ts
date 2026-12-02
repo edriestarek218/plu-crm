@@ -87,6 +87,7 @@ export async function createTicketAction(formData: FormData) {
     priority: String(formData.get("priority") ?? ""),
     departmentId: String(formData.get("departmentId") ?? ""),
     dueOn: String(formData.get("dueOn") ?? ""),
+    idempotencyKey: String(formData.get("idempotencyKey") ?? ""),
   });
   const back = destination(formData, "/crm/tickets/new");
   if (!result.ok) redirect(withNote(back, "error", result.error));

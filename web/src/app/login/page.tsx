@@ -46,7 +46,7 @@ export default async function LoginPage({
               Password
               <input name="password" type="password" required autoComplete="current-password" className="rounded-md border border-line bg-porcelain px-3 py-2" />
             </label>
-            {params.error ? <p className="text-sm text-danger">That email and password did not match.</p> : null}
+            {params.error === "rate" ? <p className="text-sm text-danger">Too many sign-in attempts. Wait a minute and try again.</p> : params.error ? <p className="text-sm text-danger">That email and password did not match.</p> : null}
             <button type="submit" className="rounded-md bg-leaf px-4 py-2.5 text-sm text-porcelain">
               Sign in
             </button>

@@ -14,6 +14,7 @@ import {
   pipelineStages,
   pipelines,
 } from "../db/schema";
+import { CONFLICT, finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 import { normalizeEmail, normalizePhone, splitTags } from "./identity";
 
@@ -39,6 +40,8 @@ export type LeadInput = {
   tags?: string;
   importedLeadId?: string;
   confirmCustomerId?: string;
+  expectedVersion?: number;
+  idempotencyKey?: string;
 };
 
 async function actorEmployee(session: Session) {
@@ -141,6 +144,12 @@ export async function createLead(session: Session, input: LeadInput) {
     if (!pipeline) return { ok: false as const, error: "No pipeline is configured." };
     const stage = await firstOpenStage(pipeline.id);
     if (!stage) return { ok: false as const, error: "The pipeline has no open stage." };
+    const reserved = await reserveIdempotency(session, "lead.create", input.idempotencyKey, `${title}|${customer.id}`);
+    if (!reserved.fresh) {
+      if (reserved.conflict || !reserved.recordId) return { ok: false as const, conflict: true, error: "This lead request was already submitted with different details." };
+      const [prior] = await currentDb().select().from(leads).where(eq(leads.id, reserved.recordId)).limit(1);
+      return { ok: true as const, id: reserved.recordId, businessNumber: prior?.businessNumber ?? "" };
+    }
     const businessNumber = await nextBusinessNumber(session.organizationId!);
     const [created] = await currentDb().insert(leads).values({
       businessNumber,
@@ -162,6 +171,8 @@ export async function createLead(session: Session, input: LeadInput) {
       tags: splitTags(input.tags),
       createdBy: session.userId,
     }).returning();
+    await finishIdempotency(session, "lead.create", input.idempotencyKey, created.id);
+    await noteChange("lead", created.id, "created", 1);
     await currentDb().insert(leadStageEvents).values({ leadId: created.id, toStageId: stage.id, actorId: session.userId, reason: "Created" });
     await currentDb().insert(customerActivities).values({
       customerId: customer.id,
@@ -182,11 +193,12 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
     const visible = await leadScope(session);
     const [existing] = await currentDb().select().from(leads).where(and(eq(leads.id, id), visible)).limit(1);
     if (!existing) return { ok: false as const, error: "Forbidden" };
+    if (input.expectedVersion !== undefined && input.expectedVersion !== existing.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
     const assigneeChanged = (input.assignedEmployeeId || null) !== existing.assignedEmployeeId;
     if (assigneeChanged && !hasGrant(session, "crm.leads", "assign") && !hasGrant(session, "crm.leads", "write")) {
       return { ok: false as const, error: "Forbidden" };
     }
-    await currentDb().update(leads).set({
+    const [updated] = await currentDb().update(leads).set({
       title: input.title.trim(),
       description: input.description?.trim() ?? "",
       contactId: input.contactId || null,
@@ -199,8 +211,11 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
       expectedClose: input.expectedClose || null,
       nextFollowUp: input.nextFollowUp || null,
       tags: splitTags(input.tags),
+      recordVersion: sql`${leads.recordVersion} + 1`,
       updatedAt: new Date(),
-    }).where(eq(leads.id, id));
+    }).where(and(eq(leads.id, id), input.expectedVersion === undefined ? undefined : eq(leads.recordVersion, input.expectedVersion))).returning();
+    if (!updated) return { ok: false as const, conflict: true, error: CONFLICT };
+    await noteChange("lead", id, "updated", updated.recordVersion);
     await currentDb().insert(customerActivities).values({
       customerId: existing.customerId,
       leadId: id,
@@ -213,7 +228,7 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
   });
 }
 
-export async function moveLeadStage(session: Session, id: string, stageId: string, reason = "") {
+export async function moveLeadStage(session: Session, id: string, stageId: string, reason = "", expectedVersion?: number) {
   if (!hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const visible = await leadScope(session);
@@ -223,13 +238,17 @@ export async function moveLeadStage(session: Session, id: string, stageId: strin
     if (!stage) return { ok: false as const, error: "That stage is not in this pipeline." };
     if (stage.kind === "lost" && !reason.trim()) return { ok: false as const, error: "A lost lead needs a reason." };
     if (stage.id === lead.stageId) return { ok: true as const };
+    if (expectedVersion !== undefined && expectedVersion !== lead.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
     const status = stage.kind === "won" ? "won" : stage.kind === "lost" ? "lost" : "open";
-    await currentDb().update(leads).set({
+    const [moved] = await currentDb().update(leads).set({
       stageId: stage.id,
       status,
       lostReason: stage.kind === "lost" ? reason.trim() : lead.lostReason,
+      recordVersion: sql`${leads.recordVersion} + 1`,
       updatedAt: new Date(),
-    }).where(eq(leads.id, id));
+    }).where(and(eq(leads.id, id), expectedVersion === undefined ? undefined : eq(leads.recordVersion, expectedVersion))).returning();
+    if (!moved) return { ok: false as const, conflict: true, error: CONFLICT };
+    await noteChange("lead", id, "stage", moved.recordVersion);
     await currentDb().insert(leadStageEvents).values({ leadId: id, fromStageId: lead.stageId, toStageId: stage.id, reason: reason.trim(), actorId: session.userId });
     await currentDb().insert(customerActivities).values({
       customerId: lead.customerId,

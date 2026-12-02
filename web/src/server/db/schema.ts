@@ -26,6 +26,8 @@ export const users = pgTable("users", {
 export const roles = pgTable("roles", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: text("code").notNull().unique(),
+  label: text("label").notNull().default(""),
+  organizationId: uuid("organization_id"),
 });
 
 export const userRoles = pgTable(
@@ -47,6 +49,7 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   synthetic: boolean("synthetic").notNull().default(true),
   reportingTimezone: text("reporting_timezone").notNull().default("UTC"),
+  activeUserLimit: integer("active_user_limit").notNull().default(15),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -85,6 +88,37 @@ export const employees = pgTable("employees", {
   departmentId: uuid("department_id").references(() => departments.id),
   displayName: text("display_name").notNull(),
   confidential: boolean("confidential").notNull().default(false),
+  teamId: uuid("team_id"),
+});
+
+const tenantColumn = () => uuid("organization_id").notNull().default(sql`app_current_org()`);
+
+export const teams = pgTable("teams", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const idempotencyKeys = pgTable("idempotency_keys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  actorId: uuid("actor_id").notNull(),
+  operation: text("operation").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  requestHash: text("request_hash").notNull(),
+  recordId: uuid("record_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const changeEvents = pgTable("change_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  entityType: text("entity_type").notNull(),
+  recordId: uuid("record_id").notNull(),
+  changeType: text("change_type").notNull(),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const permissionGrants = pgTable("permission_grants", {
@@ -122,8 +156,6 @@ export const externalSourceReferences = pgTable(
   },
   (table) => [index("external_source_references_record").on(table.organizationId, table.datasetKey, table.recordId)],
 );
-
-const tenantColumn = () => uuid("organization_id").notNull().default(sql`app_current_org()`);
 
 export type FieldValidation = {
   min?: string;
@@ -572,6 +604,7 @@ export const customers = pgTable(
     communicationPreferences: jsonb("communication_preferences").$type<Record<string, boolean>>().notNull().default({}),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id),
+    recordVersion: integer("record_version").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -601,6 +634,7 @@ export const contacts = pgTable(
     communicationPreferences: jsonb("communication_preferences").$type<Record<string, boolean>>().notNull().default({}),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id),
+    recordVersion: integer("record_version").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -712,6 +746,7 @@ export const leads = pgTable(
     lostReason: text("lost_reason").notNull().default(""),
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    recordVersion: integer("record_version").notNull().default(1),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -762,6 +797,7 @@ export const tasks = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     notes: text("notes").notNull().default(""),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    recordVersion: integer("record_version").notNull().default(1),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

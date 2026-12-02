@@ -12,6 +12,7 @@ import {
   fieldValues,
 } from "../db/schema";
 import { canReadField, saveConfigurableValue } from "../columns";
+import { CONFLICT, finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 import { normalizeEmail, normalizePhone, splitTags } from "./identity";
 
@@ -30,6 +31,8 @@ export type CustomerInput = {
   tags?: string;
   emailPreference?: boolean;
   phonePreference?: boolean;
+  expectedVersion?: number;
+  idempotencyKey?: string;
 };
 
 export function canReadCustomers(session: Session) {
@@ -247,7 +250,15 @@ export async function createCustomer(session: Session, input: CustomerInput) {
   const displayName = input.displayName.trim();
   if (!displayName) return { ok: false as const, error: "Enter the customer name." };
   return withTenant(session, async () => {
+    const hash = `${displayName}|${input.email ?? ""}|${input.phone ?? ""}`;
+    const reserved = await reserveIdempotency(session, "customer.create", input.idempotencyKey, hash);
+    if (!reserved.fresh) {
+      if (reserved.conflict || !reserved.recordId) return { ok: false as const, conflict: true, error: "This customer request was already submitted with different details." };
+      return { ok: true as const, id: reserved.recordId };
+    }
     const [created] = await currentDb().insert(customers).values({ ...storedCustomer({ ...input, displayName }), createdBy: session.userId }).returning();
+    await finishIdempotency(session, "customer.create", input.idempotencyKey, created.id);
+    await noteChange("customer", created.id, "created", 1);
     await recordActivity(session, created.id, "customer.created", displayName);
     return { ok: true as const, id: created.id };
   });
@@ -260,7 +271,12 @@ export async function updateCustomer(session: Session, id: string, input: Custom
     const visible = await scope(session);
     const [existing] = await currentDb().select().from(customers).where(and(eq(customers.id, id), visible)).limit(1);
     if (!existing) return { ok: false as const, error: "Forbidden" };
-    await currentDb().update(customers).set(storedCustomer(input)).where(eq(customers.id, id));
+    if (input.expectedVersion !== undefined && input.expectedVersion !== existing.recordVersion) {
+      return { ok: false as const, conflict: true, error: CONFLICT };
+    }
+    const [updated] = await currentDb().update(customers).set({ ...storedCustomer(input), recordVersion: sql`${customers.recordVersion} + 1` }).where(and(eq(customers.id, id), input.expectedVersion === undefined ? undefined : eq(customers.recordVersion, input.expectedVersion))).returning();
+    if (!updated) return { ok: false as const, conflict: true, error: CONFLICT };
+    await noteChange("customer", id, "updated", updated.recordVersion);
     if (existing.assignedEmployeeId !== (input.assignedEmployeeId || null)) await recordActivity(session, id, "customer.assigned");
     await recordActivity(session, id, "customer.updated");
     return { ok: true as const };

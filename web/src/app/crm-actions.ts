@@ -27,6 +27,8 @@ function customerInput(formData: FormData) {
     tags: String(formData.get("tags") ?? ""),
     emailPreference: formData.get("emailPreference") === "on",
     phonePreference: formData.get("phonePreference") === "on",
+    expectedVersion: formData.get("expectedVersion") ? Number(formData.get("expectedVersion")) : undefined,
+    idempotencyKey: String(formData.get("idempotencyKey") ?? ""),
   };
 }
 
@@ -130,6 +132,8 @@ function leadInput(formData: FormData) {
     nextFollowUp: String(formData.get("nextFollowUp") ?? ""),
     tags: String(formData.get("tags") ?? ""),
     importedLeadId: String(formData.get("importedLeadId") ?? ""),
+    idempotencyKey: String(formData.get("idempotencyKey") ?? ""),
+    expectedVersion: formData.get("expectedVersion") ? Number(formData.get("expectedVersion")) : undefined,
     confirmCustomerId: String(formData.get("confirmCustomerId") ?? ""),
   };
 }

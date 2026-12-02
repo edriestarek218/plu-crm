@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createLeadAction } from "@/app/crm-actions";
+import { IdempotencyField } from "@/components/idempotency-field";
 import { RecordSearch } from "@/components/record-search";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
@@ -19,6 +20,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       {params.confirm ? <p className="mt-2 text-sm text-leaf">Matching customer you can access: {params.confirmName}. Submit again to use that customer.</p> : null}
       <form action={createLeadAction} className="mt-6 grid gap-3 sm:grid-cols-2">
+        <IdempotencyField />
         <label className="grid gap-1 text-sm sm:col-span-2">Title<input name="title" required className="rounded border border-line bg-white px-3 py-2" /></label>
         <label className="grid gap-1 text-sm sm:col-span-2">Description<textarea name="description" className="min-h-20 rounded border border-line bg-white px-3 py-2" /></label>
         {params.customer ? <input type="hidden" name="customerId" value={params.customer} /> : <div className="sm:col-span-2"><RecordSearch kind="customer" name="customerId" label="Existing customer" /></div>}

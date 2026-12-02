@@ -83,6 +83,8 @@ Message attachments store a file name, content type, size, and `storage_state = 
 - `/crm/notifications`
 - `/crm/search`
 - `/settings/organization`
+- `/admin/access`
+- `/api/health` and `/api/events`
 - `/crm/tasks/export` and `/crm/follow-ups/export`
 
 Desktop inbox is three panels. Narrow screens use the directory, then the conversation, with context beside it on large screens and below on small ones.
@@ -118,17 +120,19 @@ The invoice calculation path in the same Vitest run stayed at 10 / 38 / 306 quer
 
 ## Verification
 
-Vitest, one clean run before the final ticket saved-view form: 12 files, 70 tests, 114.88 seconds. That run includes the Phase 05 database lifecycle, cross-tenant rejection, draft delivery staying empty, duplicate external reference rejection, and the benchmark above. The later saved-view form is covered by the production build and Playwright.
+Vitest, one clean run before the final ticket saved-view form: 12 files, 70 tests, 114.88 seconds. That run includes the Phase 05 database lifecycle, cross-tenant rejection, draft delivery staying empty, duplicate external reference rejection, and the benchmark above.
 
-Playwright against the production build on `plu_e2e`, port 3100, after that form: 12 tests passed in 1.9 minutes. The Phase 05 browser test records a conversation, an incoming message, a local draft, a ticket priority change, resolution, and reopen, then shows finance denied the inbox and tickets. Screenshots: `docs/screenshots/phase05-*.png`.
+The engineering regression, one clean Vitest run after migration `0009`: 12 files, 71 tests, 138.54 seconds. The added test covers a stale customer version, an idempotency replay, a conflicting replay, the last owner, and the active-account limit. In that same run the inbox benchmark was list 16 ms, open 14 ms, tickets 12 ms, board 21 ms, unread 17 ms, dashboard 12 ms. The invoice path was 10 / 38 / 306 queries and 432 ms / 3,015 ms / 36,822 ms for 100 / 1,000 / 10,000 invoices. The earlier 33,098 ms and this 36,822 ms are two measurements of the same workload, not a regression threshold.
 
-The review database `plu` was migrated with `0008` and recounted: invoices, customers, contacts, leads, tasks, follow-ups, conversations, messages, and tickets are all 0. Empty screens are in `docs/screenshots/review/phase05-*.png`. After a Postgres restart those review counts were still 0. `plu_e2e` still held the synthetic browser fixtures (24 customers, 11 leads, 6 conversations, 12 messages, 6 tickets from repeated suite runs).
+Playwright against the production build on `plu_e2e`, port 3100: 13 tests passed in 51.5 seconds. The suite records a conversation, an incoming message, a local draft, a ticket priority change, resolution, and reopen, shows finance denied the inbox, tickets, and access page, and shows the owner the users and access screen. Screenshots: `docs/screenshots/phase05-*.png`, including `phase05-access-desktop.png`.
+
+The review database `plu` was migrated with `0009`. Invoices, customers, contacts, leads, tasks, follow-ups, conversations, messages, and tickets were 0, and the development organization active-account limit was 15. Empty screens from the earlier `0008` check remain in `docs/screenshots/review/phase05-*.png`. `plu_e2e` holds the synthetic browser fixtures from repeated suite runs.
 
 No provider or AI endpoint is called. The draft and recorded rows keep an empty external delivery field.
 
 ## Assumptions and limits
 
-- Department is the assignment group. There is no separate team table.
+- Department remains the assignment group used by the seeded roles. Migration `0009_operations` adds a teams table and an employee team column. No seeded role grants team scope, and there is no team screen yet.
 - Attachment upload of file bytes is not implemented. Metadata only.
 - First-response time is not stored or displayed. No external receive event exists to measure it.
 - No SLA target, response target, or satisfaction score is invented.
@@ -137,3 +141,11 @@ No provider or AI endpoint is called. The draft and recorded rows keep an empty 
 - A manager can see a department conversation in the directory and does not receive message text.
 - Payment-inquiry tickets do not display invoice amounts. Finance fields stay behind the invoice grant.
 - Local development passwords remain in seed and browser tests, as in earlier phases. They are not shown in the interface.
+
+## Production engineering
+
+This phase now includes the system-wide standards in `PRODUCTION_ENGINEERING_STANDARDS.md`, the role matrix in `ROLE_PERMISSION_MATRIX.md`, and the measurements in `CONCURRENCY_AND_LOAD_TEST_REPORT.md`.
+
+Migration `0009_operations` adds record versions, the active-account limit, teams, idempotency keys, and change events. Owners manage accounts and custom roles at `/admin/access`. The default active-account limit is 15 and is stored on the organization. Customer and lead edits send a version. Repeated customer, lead, and ticket creates with the same idempotency key do not insert a second row. A second browser hears that a record changed and refreshes the open page when the form is clean. The stream does not carry the business record.
+
+What remains partial is listed in the standards document: skeletons on every page, versions on every form, route-specific rate limits, structured logs, deadlock retry, and any HTTP soak. Phase 06 has not started.

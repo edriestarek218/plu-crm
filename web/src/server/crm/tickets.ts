@@ -17,6 +17,7 @@ import {
   tickets,
   ticketStatuses,
 } from "../db/schema";
+import { finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 
 const PAGE = 25;
@@ -73,7 +74,7 @@ export async function ticketCatalog(session: Session) {
   }));
 }
 
-export async function createTicket(session: Session, input: { subject: string; description?: string; customerId?: string; conversationId?: string; leadId?: string; categoryId?: string; priority?: string; departmentId?: string; dueOn?: string }) {
+export async function createTicket(session: Session, input: { subject: string; description?: string; customerId?: string; conversationId?: string; leadId?: string; categoryId?: string; priority?: string; departmentId?: string; dueOn?: string; idempotencyKey?: string }) {
   if (!session.organizationId || !hasGrant(session, "crm.tickets", "write")) return { ok: false as const, error: "Forbidden" };
   const subject = input.subject.trim();
   if (!subject) return { ok: false as const, error: "Enter a subject." };
@@ -85,6 +86,12 @@ export async function createTicket(session: Session, input: { subject: string; d
     if (input.leadId) {
       const lead = await getLead(session, input.leadId);
       if (!lead) return { ok: false as const, error: "Choose a lead you can access." };
+    }
+    const reserved = await reserveIdempotency(session, "ticket.create", input.idempotencyKey, `${subject}|${input.customerId ?? ""}`);
+    if (!reserved.fresh) {
+      if (reserved.conflict || !reserved.recordId) return { ok: false as const, error: "This ticket request was already submitted with different details." };
+      const [prior] = await currentDb().select().from(tickets).where(eq(tickets.id, reserved.recordId)).limit(1);
+      return { ok: true as const, id: reserved.recordId, ticketNumber: prior?.ticketNumber ?? "" };
     }
     const ticketNumber = await nextTicketNumber(session.organizationId!);
     const [created] = await currentDb().insert(tickets).values({
@@ -103,6 +110,8 @@ export async function createTicket(session: Session, input: { subject: string; d
     if (input.conversationId) {
       await currentDb().insert(ticketConversationLinks).values({ ticketId: created.id, conversationId: input.conversationId }).onConflictDoNothing();
     }
+    await finishIdempotency(session, "ticket.create", input.idempotencyKey, created.id);
+    await noteChange("ticket", created.id, "created", 1);
     await currentDb().insert(ticketEvents).values({ ticketId: created.id, kind: "status", toValue: "new", actorId: session.userId, reason: "Created" });
     if (created.customerId) {
       await currentDb().insert(customerActivities).values({ customerId: created.customerId, kind: "system", eventType: "ticket.created", body: created.ticketNumber, actorId: session.userId });
@@ -232,6 +241,7 @@ export async function updateTicket(session: Session, id: string, input: { priori
       await currentDb().insert(ticketEvents).values({ ticketId: id, kind: "assignment", fromEmployeeId: current.assignedEmployeeId, toEmployeeId: patch.assignedEmployeeId, actorId: session.userId, reason: "Assignment changed" });
       await notify(session, patch.assignedEmployeeId ?? null, "ticket.assigned", id, updated.ticketNumber, updated.assignmentVersion);
     }
+    await noteChange("ticket", id, patch.status ? "status" : "updated", updated.assignmentVersion);
     return { ok: true as const };
   });
 }

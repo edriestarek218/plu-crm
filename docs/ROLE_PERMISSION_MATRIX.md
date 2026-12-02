@@ -1,22 +1,73 @@
 # Role and permission matrix
 
-Enforcement is in the service functions, not only in the page redirect. `listInvoices`, `updateManualCosts`, `stageImport`, and `commitImport` reject a session that is not Owner or Finance. `saveDraft`, `publishFormula`, `updateFieldPresentation`, `changeFieldDataType`, and `createField` reject a session that is not Owner. The database tests call those functions directly.
+Date: 2026-12-02. Grants below are the seeded tenant roles in `web/src/server/permissions.ts`. An owner can add a custom role at `/admin/access`. A custom role receives only grants that owner already has. It cannot include platform administration.
 
-| Capability | Owner | Finance | Flower sales | Event sales | Marketing | Manager | Partner | Seller (individual) |
-|---|---|---|---|---|---|---|---|---|
-| Configuration Studio | Yes | No | No | No | No | No | No | No |
-| Publish a formula | Yes | No | No | No | No | No | No | No |
-| View sales invoices, costs, and GP | Yes | Yes | No | No | No | No | No | No |
-| Import Flowers or Events invoices | Yes | Yes | No | No | No | No | No | No |
-| Edit actual delivery and other direct expenses | Yes | Yes | No | No | No | No | No | No |
-| Export this page | Yes | Yes | No | No | No | No | No | No |
-| Owner payroll and month-end | Yes | No | No | No | No | No | No | No |
-| Edit a published formula in place | No | No | No | No | No | No | No | No |
+`payroll` is not granted to any role, including owner. Platform administration has `platform.dashboard:read` and no tenant business grant. Grants are checked in the service functions, not only by hiding a link. A published formula is not edited in place. Export writes values, not formulas. Sales, marketing, manager, support, and employee do not receive the invoice dataset.
 
-Finance does not receive Owner Finance & Payroll. An administrator flag, if one is added later, does not grant payroll. Payroll remains a separate permission even for Owner’s other operators.
+## Actions in use
 
-Sales roles are denied this dataset, not merely a subset of columns. The page’s reason for existing is cost and gross profit. A reduced column set for sales is a later decision (D7), and the default is no access.
+The product stores actions per resource. The words in the engineering standard map onto the actions that exist today:
 
-Import and export use the same field permission as the page. Export writes values, never formulas, so a spreadsheet does not execute imported text as a formula.
+| Standard word | Stored action |
+| --- | --- |
+| Read | `read` |
+| Create and update | `write` |
+| Archive | `archive` |
+| Assign | `assign` |
+| Resolve and reopen | `resolve` on conversations and tickets. Reopen is the same grant plus a required reason |
+| Import | `import:commit` |
+| Export | `export` |
+| Configure | `organization.settings` and `formula:publish` |
+| Manage users | `organization.users` read and write |
 
-Individual seller files stay isolated to that person when those workbooks are implemented. This matrix does not open them.
+Approve is not a separate grant. Equation publication uses `formula:publish`. There is no team-scoped grant in the seeded roles.
+
+## Record scope
+
+| Role | Scope that changes visibility |
+| --- | --- |
+| Owner | `tenant` on customers, leads, conversations, and tickets |
+| Customer support | `tenant` on customers, leads, conversations, and tickets |
+| Marketing | `tenant` on leads only |
+| Manager | `department` on customers, leads, conversations, and tickets |
+| Sales | Assigned records, and customers in the same department where sales has customer write |
+| Employee | Assigned conversations, messages, and tickets. Assigned leads and customers where that is the only matching grant |
+| Finance | Invoice and import grants. No CRM communication grants |
+
+## Seeded grants
+
+| Resource | Owner | Finance | Sales | Marketing | Manager | Support | Employee |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dashboard read | yes | yes | yes | yes | yes | yes | yes |
+| Invoices read, write, export | yes | yes | | | | | |
+| Import commit | yes | yes | | | | | |
+| Studio and formula publish | yes | | | | | | |
+| Customers read | yes | | yes | | yes | yes | yes |
+| Customers write | yes | | yes | | | | |
+| Customers archive and export | yes | | | | | | |
+| Customer tenant or department | tenant | | | | department | tenant | |
+| Leads read | yes | | yes | yes | yes | yes | yes |
+| Leads write | yes | | yes | | | | |
+| Leads assign, archive, export | yes | | | | | | |
+| Lead tenant or department | tenant | | | tenant | department | tenant | |
+| Pipeline read | yes | | yes | | yes | yes | |
+| Pipeline write | yes | | | | | | |
+| Tasks and follow-ups | read, write, assign, export as coded for owner. Sales and support write tasks and follow-ups. Manager reads. Employee reads tasks and writes assigned work | | | | | | |
+| Organization settings | yes | | | | | | |
+| Organization users | yes | | | | | | |
+| Channels | read and write | | | | read | read | |
+| Conversations | read, write, assign, resolve, export, tenant | | read, write | | read, department | read, write, assign, resolve, tenant | read |
+| Messages | read, write | | read, write | | | read, write | read |
+| Tickets | read, write, assign, resolve, export, tenant | | read, write | | read, department | read, write, assign, resolve, tenant | read |
+| Notifications read | yes | | yes | | yes | yes | yes |
+
+Empty cells are not granted. Finance and marketing still see the closed-workspace page on a communication URL.
+
+## Administration rules
+
+- Active accounts are memberships whose user is active. Inactive users are not counted. Platform administrators are not counted. There is no invited state.
+- The organization row holds the limit. The default is 15. Two concurrent creates or activations lock on the organization and the second stops when the count is already at the limit.
+- The account limit is not a performance capacity. Concurrent sessions and concurrent workload are separate and are reported in the load test document.
+- Deactivating a user or replacing that user's role takes effect on the next request because the session is loaded from the database.
+- An owner cannot remove the last active owner.
+- Passwords are entered into the create form, hashed, and never rendered back.

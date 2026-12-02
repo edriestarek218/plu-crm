@@ -5,14 +5,15 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { hasGrant, type Session } from "@/server/access";
-import { saveContact } from "@/server/crm/customers";
+import { createMember, setMemberActive } from "@/server/admin/directory";
+import { createCustomer, saveContact, updateCustomer } from "@/server/crm/customers";
 import { writeCrmRow } from "@/server/crm/exchange";
 import { assignConversation, createConversation, getConversation, inboxMetrics, listInbox, recordMessage } from "@/server/crm/inbox";
 import { createLead, getLead } from "@/server/crm/leads";
 import { createTicket, getTicket, listTickets, ticketBoard, ticketMetrics, ticketsForCustomer, updateTicket } from "@/server/crm/tickets";
 import { createTicketTask } from "@/server/crm/tickets";
 import { db, sql as appSql } from "@/server/db";
-import { channels, customers, employees, messages, organizationMemberships, permissionGrants, roles, tickets, userRoles, users } from "@/server/db/schema";
+import { channels, customers, employees, messages, organizationMemberships, organizations, permissionGrants, roles, tickets, userRoles, users } from "@/server/db/schema";
 import { TENANT_GRANTS } from "@/server/permissions";
 import { currentDb, withTenant } from "@/server/tenant";
 
@@ -206,4 +207,21 @@ it("lists a thousand conversations without loading every message", async () => {
   expect((board?.rows.length ?? 0) <= 500 * 8).toBe(true);
   expect(listMs).toBeLessThan(5000);
   expect(ticketMs).toBeLessThan(5000);
+});
+
+it("rejects a stale customer save, a conflicting repeat, and the last owner", async () => {
+  const created = await createCustomer(owner, { displayName: "Versioned guest", idempotencyKey: "guest-once" });
+  expect(created.ok).toBe(true);
+  if (!created.ok) return;
+  const replay = await createCustomer(owner, { displayName: "Versioned guest", idempotencyKey: "guest-once" });
+  expect(replay.ok && replay.id).toBe(created.id);
+  expect((await createCustomer(owner, { displayName: "Different guest", idempotencyKey: "guest-once" })).ok).toBe(false);
+  expect((await updateCustomer(owner, created.id, { displayName: "Versioned guest revised", expectedVersion: 1 })).ok).toBe(true);
+  const stale = await updateCustomer(owner, created.id, { displayName: "Lost edit", expectedVersion: 1 });
+  expect(stale.ok).toBe(false);
+  expect((await setMemberActive(owner, owner.userId, false)).ok).toBe(false);
+  await withTenant(owner, async () => {
+    await currentDb().update(organizations).set({ activeUserLimit: 4 }).where(eq(organizations.id, devOrg));
+  });
+  expect((await createMember(owner, { name: "Extra", email: "extra@phase05.plu", password: "test-password", roleCode: "sales" })).ok).toBe(false);
 });

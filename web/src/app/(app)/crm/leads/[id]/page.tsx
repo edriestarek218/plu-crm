@@ -42,6 +42,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
           {hasGrant(session, "crm.leads", "write") ? (
           <form action={updateLeadAction} className="grid gap-3 sm:grid-cols-2">
             <input type="hidden" name="id" value={lead.id} />
+            <input type="hidden" name="expectedVersion" value={lead.recordVersion} />
             <input type="hidden" name="customerId" value={lead.customerId} />
             <label className="grid gap-1 text-sm sm:col-span-2">Title<input name="title" required defaultValue={lead.title} className="rounded border border-line bg-white px-3 py-2" /></label>
             <label className="grid gap-1 text-sm sm:col-span-2">Description<textarea name="description" defaultValue={lead.description} className="min-h-20 rounded border border-line bg-white px-3 py-2" /></label>

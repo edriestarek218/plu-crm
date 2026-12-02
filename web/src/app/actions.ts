@@ -18,6 +18,7 @@ import {
 import { changeFieldDataType, createDataset, createField, moveField, saveInvoiceFieldValues, updateFieldPresentation } from "@/server/columns";
 import { ROLE_CODES } from "@/lib/field-types";
 import { getSession } from "@/server/auth";
+import { blocked, clearFailures, recordFailure } from "@/server/ops/limits";
 
 async function requireUser() {
   const session = await getSession();
@@ -28,8 +29,14 @@ async function requireUser() {
 export async function loginAction(formData: FormData) {
   const email = String(formData.get("email") ?? "");
   const password = String(formData.get("password") ?? "");
+  const bucket = `login:${email.trim().toLowerCase()}`;
+  if (blocked(bucket, 8, 60_000)) redirect("/login?error=rate");
   const session = await authenticate(email, password);
-  if (!session) redirect("/login?error=1");
+  if (!session) {
+    recordFailure(bucket, 60_000);
+    redirect("/login?error=1");
+  }
+  clearFailures(bucket);
   await setSession(session);
   redirect("/");
 }

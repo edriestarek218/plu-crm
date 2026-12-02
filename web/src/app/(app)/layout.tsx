@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
+import { LiveRefresh } from "@/components/live-refresh";
 import { Shell, type ShellLink } from "@/components/shell";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
@@ -53,6 +54,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (hasGrant(session, "crm.notifications", "read")) {
     links.push({ href: "/crm/notifications", label: "Notifications", workspace: "Customer service" });
   }
+  if (hasGrant(session, "organization.users", "read")) {
+    links.push({ href: "/admin/access", label: "Access", workspace: "Administration" });
+  }
   if (hasGrant(session, "organization.settings", "read")) {
     links.push({ href: "/settings/organization", label: "Organization", workspace: "Configuration" });
   }
@@ -80,6 +84,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       collapsed={collapsed}
       links={links}
     >
+      <LiveRefresh />
       {children}
     </Shell>
   );

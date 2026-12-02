@@ -15,7 +15,12 @@ export function appDatabaseUrl() {
 const globalForDb = globalThis as unknown as { pluSql?: ReturnType<typeof postgres> };
 
 const max = superuserUrl.endsWith("/plu_test") ? 1 : 10;
-export const sql = globalForDb.pluSql ?? postgres(appDatabaseUrl(), { max });
+export const sql = globalForDb.pluSql ?? postgres(appDatabaseUrl(), {
+  max,
+  idle_timeout: 20,
+  connect_timeout: 10,
+  max_lifetime: 60 * 30,
+});
 if (process.env.NODE_ENV !== "production") globalForDb.pluSql = sql;
 
 export const db = drizzle(sql, { schema });

@@ -78,4 +78,14 @@ test("owner records a conversation and a ticket without sending anything", async
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
   await page.goto("/crm/tickets");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
+  await page.goto("/admin/access");
+  await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
+});
+
+test("owner opens users and access", async ({ page }) => {
+  await signIn(page, "owner@plu.local", "owner-plu-dev");
+  await page.getByRole("navigation", { name: "Workspaces" }).getByRole("link", { name: "Access", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Users and access" })).toBeVisible();
+  await expect(page.getByText("Active accounts:")).toBeVisible();
+  await page.screenshot({ path: path.join(shots, "phase05-access-desktop.png"), fullPage: true });
 });
