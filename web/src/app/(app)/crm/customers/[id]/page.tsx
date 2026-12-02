@@ -7,6 +7,8 @@ import { getSession } from "@/server/auth";
 import { customerChoices, getCustomer } from "@/server/crm/customers";
 import { documentsForCustomer } from "@/server/crm/documents";
 import { leadsForCustomer } from "@/server/crm/leads";
+import { conversationsForCustomer } from "@/server/crm/inbox";
+import { notesForCustomer, ticketsForCustomer } from "@/server/crm/tickets";
 import { followUpsForCustomer, tasksForCustomer } from "@/server/crm/work";
 
 const TABS = [
@@ -15,6 +17,8 @@ const TABS = [
   ["leads", "Leads"],
   ["tasks", "Tasks"],
   ["followups", "Follow-ups"],
+  ["conversations", "Conversations"],
+  ["tickets", "Tickets"],
   ["notes", "Notes"],
   ["activity", "Activity"],
   ["references", "External references"],
@@ -25,13 +29,16 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
   if (!session) redirect("/login");
   const { id } = await params;
   const query = await searchParams;
-  const [detail, choices, relatedLeads, relatedTasks, relatedFollowUps, documents] = await Promise.all([
+  const [detail, choices, relatedLeads, relatedTasks, relatedFollowUps, documents, relatedConversations, relatedTickets, serviceNotes] = await Promise.all([
     getCustomer(session, id),
     customerChoices(session),
     leadsForCustomer(session, id),
     tasksForCustomer(session, id),
     followUpsForCustomer(session, id),
     documentsForCustomer(session, id),
+    conversationsForCustomer(session, id),
+    ticketsForCustomer(session, id),
+    notesForCustomer(session, id),
   ]);
   if (!detail) redirect("/denied");
   const tab = TABS.some(([key]) => key === query.tab) ? query.tab : "overview";
@@ -167,13 +174,20 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
             ) : null}
           </div>
         ) : null}
+        {tab === "conversations" ? (
+          <ul className="grid gap-2 text-sm">
+            {relatedConversations.map((conversation) => <li key={conversation.id}><Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/inbox/${conversation.id}`}>{conversation.businessNumber} · {conversation.subject} · {conversation.status}</Link></li>)}
+            {relatedConversations.length === 0 ? <li className="text-ink/60">No conversations are linked to this customer.</li> : null}
+          </ul>
+        ) : null}
+        {tab === "tickets" ? (
+          <ul className="grid gap-2 text-sm">
+            {relatedTickets.map((ticket) => <li key={ticket.id}><Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/tickets/${ticket.id}`}>{ticket.ticketNumber} · {ticket.subject} · {ticket.status}</Link></li>)}
+            {relatedTickets.length === 0 ? <li className="text-ink/60">No tickets are linked to this customer.</li> : null}
+          </ul>
+        ) : null}
       </section>
-      <section className="mt-10">
-        <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Not available yet</h2>
-        <ul className="mt-3 grid gap-1 text-sm text-ink/60 sm:grid-cols-2">
-          {["Tickets", "Conversations", "Messages", "Unified inbox"].map((item) => <li key={item}>{item} — Phase 05</li>)}
-        </ul>
-      </section>
+      {serviceNotes.length ? <p className="mt-6 text-sm text-ink/60">{serviceNotes.length} internal service notes are stored for this customer.</p> : null}
     </main>
   );
 }

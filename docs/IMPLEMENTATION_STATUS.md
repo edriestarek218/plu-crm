@@ -13,9 +13,10 @@ Date: 2026-12-02.
 - Recalculation writes current results and history in batches. A 10,000-invoice run of the three published equations measured 36.7 seconds.
 
 - Customers, contacts, leads, the sales pipeline, tasks, and follow-ups. The customer profile shows the related records. Dashboard counts are stored totals. Estimated pipeline value is not treated as revenue.
+- Unified Inbox, locally recorded conversations and messages, and customer tickets. External providers and AI replies are not connected. The customer profile includes conversations and tickets.
 
 ## Not started
 
-Unified Inbox, tickets, conversations, and messages. Payroll, month-end, and the missing monthly-results source stay blocked. No ERP or messaging provider is connected.
+Payroll, month-end, and the missing monthly-results source stay blocked. No ERP or messaging provider is connected. Role-based executive reporting remains Phase 06.
 
-The phase record is `plu/docs/PHASE_04_COMPLETE_CRM.md`. Phase 04A remains `plu/docs/PHASE_04A_CUSTOMERS.md`.
+The phase record is `plu/docs/PHASE_05_COMPLETE_COMMUNICATIONS.md`. Phase 04 remains `plu/docs/PHASE_04_COMPLETE_CRM.md`.

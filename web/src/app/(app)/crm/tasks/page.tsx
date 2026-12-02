@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { completeTaskAction, createTaskAction } from "@/app/crm-actions";
+import { RecordSearch } from "@/components/record-search";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
-import { leadChoices } from "@/server/crm/leads";
 import { listTasks } from "@/server/crm/work";
 
 const VIEWS = [["open", "Open"], ["mine", "Mine"], ["today", "Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["done", "Completed"]] as const;
@@ -11,13 +11,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const session = await getSession();
   if (!session) redirect("/login");
   const params = await searchParams;
-  const [listed, choices] = await Promise.all([listTasks(session, { view: params.view }), leadChoices(session)]);
+  const listed = await listTasks(session, { view: params.view });
   if (!listed) redirect("/denied");
   return (
     <main className="mx-auto max-w-4xl">
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Tasks</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">Tasks</h1>
       <p className="mt-3 text-sm text-ink/70">Due dates use the organization reporting timezone. Today is {listed.today}. No external reminders are sent.</p>
+      {hasGrant(session, "crm.tasks", "export") ? <p className="mt-3 text-sm"><a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tasks/export">Export CSV</a></p> : null}
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       <nav className="mt-4 flex flex-wrap gap-3 text-sm" aria-label="Task views">
         {VIEWS.map(([key, label]) => <a key={key} className={params.view === key || (!params.view && key === "open") ? "text-leaf underline" : "text-ink/70"} href={`/crm/tasks?view=${key}`}>{label}</a>)}
@@ -38,12 +39,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         <form action={createTaskAction} className="mt-8 grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="return" value="/crm/tasks" />
           <label className="grid gap-1 text-sm sm:col-span-2">Title<input name="title" required className="rounded border border-line bg-white px-3 py-2" /></label>
-          <label className="grid gap-1 text-sm">Customer
-            <select name="customerId" className="rounded border border-line bg-white px-3 py-2"><option value="">None</option>{choices.customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.displayName}</option>)}</select>
-          </label>
-          <label className="grid gap-1 text-sm">Lead
-            <select name="leadId" className="rounded border border-line bg-white px-3 py-2"><option value="">None</option>{choices.leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.businessNumber} · {lead.title}</option>)}</select>
-          </label>
+          <RecordSearch kind="customer" name="customerId" label="Customer" />
+          <RecordSearch kind="lead" name="leadId" label="Lead" />
           <label className="grid gap-1 text-sm">Due<input type="date" name="dueOn" className="rounded border border-line bg-white px-3 py-2" /></label>
           <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Create task</button>
         </form>

@@ -5,14 +5,25 @@ import { PipelineBoard } from "@/components/pipeline-board";
 import { getSession } from "@/server/auth";
 import { leadChoices, listPipelines, pipelineBoard } from "@/server/crm/leads";
 
-export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ pipeline?: string; q?: string; assigned?: string; department?: string; from?: string; to?: string; moved?: string; error?: string }> }) {
+function parseTake(raw?: string) {
+  const take: Record<string, number> = {};
+  for (const part of (raw ?? "").split(",")) {
+    const [id, count] = part.split(":");
+    const size = Number(count);
+    if (id && Number.isFinite(size) && size > 0) take[id] = size;
+  }
+  return take;
+}
+
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ pipeline?: string; q?: string; assigned?: string; department?: string; from?: string; to?: string; take?: string; moved?: string; error?: string }> }) {
   const session = await getSession();
   if (!session) redirect("/login");
   const params = await searchParams;
   const [pipelines, choices] = await Promise.all([listPipelines(session), leadChoices(session)]);
   if (!pipelines.length && !session.organizationId) redirect("/denied");
   const pipelineId = params.pipeline || pipelines[0]?.id || "";
-  const board = pipelineId ? await pipelineBoard(session, pipelineId, { q: params.q, assigned: params.assigned, department: params.department, from: params.from, to: params.to }) : null;
+  const take = parseTake(params.take);
+  const board = pipelineId ? await pipelineBoard(session, pipelineId, { q: params.q, assigned: params.assigned, department: params.department, from: params.from, to: params.to, take }) : null;
   if (!board) redirect("/denied");
   const openStages = new Set(board.stages.filter((stage) => stage.kind === "open").map((stage) => stage.id));
   const value = board.counts.filter((row) => openStages.has(row.stageId ?? "")).reduce((sum, row) => sum + Number(row.value || 0), 0);
@@ -39,7 +50,15 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <button className="rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Apply</button>
         <Link className="text-sm text-leaf underline decoration-gold underline-offset-4" href={`/crm/leads?pipeline=${pipelineId}`}>Table view</Link>
       </form>
-      <p className="mt-4 text-sm text-ink/70">{board.rows.length} leads on this board. Estimated open value {value.toFixed(2)}.</p>
+      <p className="mt-4 text-sm text-ink/70">{board.counts.reduce((sum, row) => sum + Number(row.n || 0), 0)} matching leads. {board.rows.length} shown. Estimated open value {value.toFixed(2)}.</p>
+      <p className="mt-2 flex flex-wrap gap-3 text-sm">{board.stages.map((stage) => {
+        const total = Number(board.counts.find((row) => row.stageId === stage.id)?.n ?? 0);
+        const shown = board.rows.filter((row) => row.lead.stageId === stage.id).length;
+        if (shown >= total) return null;
+        const next = { ...take, [stage.id]: shown + 25 };
+        const query = new URLSearchParams({ pipeline: pipelineId, q: params.q ?? "", assigned: params.assigned ?? "", department: params.department ?? "", from: params.from ?? "", to: params.to ?? "", take: Object.entries(next).map(([id, count]) => `${id}:${count}`).join(",") });
+        return <Link key={stage.id} className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/pipeline?${query}`}>Load more {stage.name}</Link>;
+      })}</p>
       <p className="mt-1 text-sm text-ink/60">{board.stages.map((stage) => `${stage.name} ${board.counts.find((row) => row.stageId === stage.id)?.n ?? 0}`).join(" · ")}</p>
       <PipelineBoard
         action={moveLeadStageAction}

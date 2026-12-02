@@ -14,6 +14,9 @@ const CAPABILITIES: Record<string, DatasetCapabilities> = {
   lead: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
   task: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
   follow_up: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
+  conversation: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
+  message: { customFields: false, calculations: false, import: true, export: true, operationalEdit: true },
+  ticket: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
 };
 
 const UNSUPPORTED: DatasetCapabilities = {

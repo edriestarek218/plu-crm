@@ -6,6 +6,17 @@ import { getSession } from "@/server/auth";
 import { leadChoices, listLeads } from "@/server/crm/leads";
 import { loadSavedView } from "@/server/crm/views";
 
+const LEAD_COLUMNS = [
+  { key: "business_number", label: "Lead ID" },
+  { key: "title", label: "Title" },
+  { key: "customer", label: "Customer" },
+  { key: "stage", label: "Stage" },
+  { key: "status", label: "Status" },
+  { key: "source", label: "Source" },
+  { key: "priority", label: "Priority" },
+  { key: "estimated_value", label: "Estimated value" },
+] as const;
+
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; pipeline?: string; page?: string; archived?: string; error?: string; saved?: string }> }) {
   const session = await getSession();
   if (!session) redirect("/login");
@@ -35,12 +46,15 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="archived" value="yes" defaultChecked={params.archived === "yes"} /> Archived</label>
         <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Apply</button>
       </form>
-      <form action={saveViewAction} className="mt-3">
+      <form action={saveViewAction} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
         <input type="hidden" name="datasetKey" value="lead" />
         <input type="hidden" name="viewMode" value="list" />
         <input type="hidden" name="q" value={query.q ?? ""} />
         <input type="hidden" name="status" value={query.status ?? ""} />
-        <button className="text-sm text-leaf underline decoration-gold underline-offset-4" type="submit">Save this view</button>
+        {LEAD_COLUMNS.map((column) => (
+          <label key={column.key} className="flex items-center gap-1"><input type="checkbox" name="column" value={column.key} defaultChecked={!saved?.columnKeys.length || saved.columnKeys.includes(column.key)} />{column.label}</label>
+        ))}
+        <button className="text-leaf underline decoration-gold underline-offset-4" type="submit">Save this view</button>
       </form>
       <div className="mt-4 flex flex-wrap gap-4 text-sm">
         {hasGrant(session, "crm.leads", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/leads/new">Create lead</Link> : null}
@@ -51,17 +65,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </div>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="text-start text-ink/55"><th className="px-2 py-2">Lead ID</th><th className="px-2 py-2">Title</th><th className="px-2 py-2">Customer</th><th className="px-2 py-2">Stage</th><th className="px-2 py-2">Status</th></tr></thead>
+          <thead><tr className="text-start text-ink/55">{(saved?.columnKeys.length ? LEAD_COLUMNS.filter((column) => saved.columnKeys.includes(column.key)) : LEAD_COLUMNS.slice(0, 5)).map((column) => <th key={column.key} className="px-2 py-2">{column.label}</th>)}</tr></thead>
           <tbody>
-            {listed.rows.map(({ lead, customerName, stageName }) => (
-              <tr key={lead.id} className="border-t border-line">
-                <td className="px-2 py-2">{lead.businessNumber}</td>
-                <td className="px-2 py-2"><Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/leads/${lead.id}`}>{lead.title}</Link></td>
-                <td className="px-2 py-2"><Link className="underline decoration-gold underline-offset-4" href={`/crm/customers/${lead.customerId}`}>{customerName}</Link></td>
-                <td className="px-2 py-2">{stageName}</td>
-                <td className="px-2 py-2">{lead.status}</td>
-              </tr>
-            ))}
+            {listed.rows.map(({ lead, customerName, stageName }) => {
+              const cells: Record<string, string> = { business_number: lead.businessNumber, title: lead.title, customer: customerName, stage: stageName, status: lead.status, source: lead.source, priority: lead.priority, estimated_value: lead.estimatedValue ?? "" };
+              const columns = saved?.columnKeys.length ? LEAD_COLUMNS.filter((column) => saved.columnKeys.includes(column.key)) : LEAD_COLUMNS.slice(0, 5);
+              return (
+                <tr key={lead.id} className="border-t border-line">
+                  {columns.map((column) => <td key={column.key} className="px-2 py-2">{column.key === "title" ? <Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/leads/${lead.id}`}>{cells[column.key]}</Link> : column.key === "customer" ? <Link className="underline decoration-gold underline-offset-4" href={`/crm/customers/${lead.customerId}`}>{cells[column.key]}</Link> : cells[column.key]}</td>)}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {listed.rows.length === 0 ? <p className="mt-4 text-sm text-ink/60">No leads match this view. The count is the stored total.</p> : null}

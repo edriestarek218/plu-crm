@@ -41,6 +41,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (hasGrant(session, "crm.followups", "read")) {
     links.push({ href: "/crm/follow-ups", label: "Follow-ups", workspace: "CRM" });
   }
+  if (hasGrant(session, "crm.conversations", "read")) {
+    links.push({ href: "/crm/inbox", label: "Inbox", workspace: "Customer service" });
+  }
+  if (hasGrant(session, "crm.tickets", "read")) {
+    links.push({ href: "/crm/tickets", label: "Tickets", workspace: "Customer service" });
+  }
+  if (hasGrant(session, "crm.channels", "read")) {
+    links.push({ href: "/crm/channels", label: "Channels", workspace: "Customer service" });
+  }
+  if (hasGrant(session, "crm.notifications", "read")) {
+    links.push({ href: "/crm/notifications", label: "Notifications", workspace: "Customer service" });
+  }
+  if (hasGrant(session, "organization.settings", "read")) {
+    links.push({ href: "/settings/organization", label: "Organization", workspace: "Configuration" });
+  }
   if (hasGrant(session, "finance.invoices", "read")) {
     links.push({ href: "/finance/invoices", label: "Sales invoices", workspace: "Finance" });
   }

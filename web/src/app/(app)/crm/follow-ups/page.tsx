@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
 import { listFollowUps } from "@/server/crm/work";
 
@@ -14,6 +15,7 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Follow-ups</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">Follow-ups</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">Each contact attempt is a new row. Recording the next attempt does not replace the previous note.</p>
+      {hasGrant(session, "crm.followups", "export") ? <p className="mt-3 text-sm"><a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/follow-ups/export">Export CSV</a></p> : null}
       <nav className="mt-4 flex gap-4 text-sm">
         <a href="/crm/follow-ups?view=queue">Queue</a>
         <a href="/crm/follow-ups?view=history">History</a>

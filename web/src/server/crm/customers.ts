@@ -131,7 +131,13 @@ export async function listCustomers(
     const term = query.q?.trim();
     if (term) {
       const pattern = `%${term}%`;
-      filters.push(or(ilike(customers.displayName, pattern), ilike(customers.email, pattern), ilike(customers.phone, pattern))!);
+      filters.push(or(
+        ilike(customers.displayName, pattern),
+        ilike(customers.email, pattern),
+        ilike(customers.phone, pattern),
+        sql`${customers.id}::text ilike ${pattern}`,
+        sql`exists (select 1 from contacts where contacts.customer_id = ${customers.id} and contacts.archived_at is null and (contacts.name ilike ${pattern} or contacts.email ilike ${pattern} or contacts.phone ilike ${pattern}))`,
+      )!);
     }
     const where = and(...filters);
     const [count] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(customers).where(where);

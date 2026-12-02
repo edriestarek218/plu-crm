@@ -510,6 +510,9 @@ export async function templateCsv(datasetKey = "sales_invoice") {
   if (datasetKey === "lead") return "Imported lead ID,Title,Customer ID,Source,Estimated value";
   if (datasetKey === "task") return "Title,Customer ID,Lead ID,Due,Priority";
   if (datasetKey === "follow_up") return "Lead ID,Customer ID,Date,Method,Outcome,Notes";
+  if (datasetKey === "ticket") return "Ticket number,Subject,Description,Customer ID,Status,Priority";
+  if (datasetKey === "conversation") return "Conversation ID,Subject,Customer ID,Status,Priority";
+  if (datasetKey === "message") return "Conversation ID,Direction,Body,External reference";
   return ["Department", ...Object.keys(HEADER_TO_FIELD)].join(",");
 }
 

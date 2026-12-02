@@ -850,6 +850,245 @@ export const leadCounters = pgTable("lead_counters", {
   nextValue: integer("next_value").notNull().default(1),
 });
 
+export const channels = pgTable("channels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  nameAr: text("name_ar").notNull().default(""),
+  channelType: text("channel_type").notNull(),
+  departmentId: uuid("department_id"),
+  enabled: boolean("enabled").notNull().default(false),
+  connectionState: text("connection_state").notNull().default("disconnected"),
+  capabilities: jsonb("capabilities").$type<string[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const conversationStatuses = pgTable("conversation_statuses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  nameAr: text("name_ar").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  kind: text("kind").notNull().default("open"),
+  enabled: boolean("enabled").notNull().default(true),
+});
+
+export const communicationIdentities = pgTable("communication_identities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  channelId: uuid("channel_id").notNull(),
+  customerId: uuid("customer_id"),
+  contactId: uuid("contact_id"),
+  participantKey: text("participant_key").notNull().default(""),
+  displayLabel: text("display_label").notNull().default(""),
+  matchStatus: text("match_status").notNull().default("unresolved"),
+  sourceNote: text("source_note").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const identityLinkEvents = pgTable("identity_link_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  identityId: uuid("identity_id").notNull(),
+  fromCustomerId: uuid("from_customer_id"),
+  toCustomerId: uuid("to_customer_id"),
+  actorId: uuid("actor_id"),
+  reason: text("reason").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const conversationCounters = pgTable("conversation_counters", {
+  organizationId: uuid("organization_id").primaryKey(),
+  nextValue: integer("next_value").notNull().default(1),
+});
+
+export const conversations = pgTable("conversations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  businessNumber: text("business_number").notNull(),
+  channelId: uuid("channel_id").notNull(),
+  customerId: uuid("customer_id"),
+  contactId: uuid("contact_id"),
+  identityId: uuid("identity_id"),
+  departmentId: uuid("department_id"),
+  assignedEmployeeId: uuid("assigned_employee_id"),
+  subject: text("subject").notNull().default(""),
+  status: text("status").notNull().default("new"),
+  priority: text("priority").notNull().default("normal"),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+  lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  assignmentVersion: integer("assignment_version").notNull().default(1),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const conversationEvents = pgTable("conversation_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  conversationId: uuid("conversation_id").notNull(),
+  kind: text("kind").notNull(),
+  fromValue: text("from_value").notNull().default(""),
+  toValue: text("to_value").notNull().default(""),
+  fromEmployeeId: uuid("from_employee_id"),
+  toEmployeeId: uuid("to_employee_id"),
+  actorId: uuid("actor_id"),
+  reason: text("reason").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const conversationReads = pgTable("conversation_reads", {
+  organizationId: tenantColumn(),
+  conversationId: uuid("conversation_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  lastReadAt: timestamp("last_read_at", { withTimezone: true }),
+}, (table) => [primaryKey({ columns: [table.conversationId, table.userId] })]);
+
+export const messages = pgTable("messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  conversationId: uuid("conversation_id").notNull(),
+  direction: text("direction").notNull(),
+  recordingState: text("recording_state").notNull().default("recorded"),
+  externalDelivery: text("external_delivery").notNull().default(""),
+  externalRef: text("external_ref").notNull().default(""),
+  messageType: text("message_type").notNull().default("text"),
+  body: text("body").notNull().default(""),
+  replyToId: uuid("reply_to_id"),
+  senderLabel: text("sender_label").notNull().default(""),
+  provenance: text("provenance").notNull().default(""),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const messageAttachments = pgTable("message_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  messageId: uuid("message_id").notNull(),
+  fileName: text("file_name").notNull().default(""),
+  contentType: text("content_type").notNull().default(""),
+  byteSize: integer("byte_size").notNull().default(0),
+  storageState: text("storage_state").notNull().default("metadata_only"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ticketCounters = pgTable("ticket_counters", {
+  organizationId: uuid("organization_id").primaryKey(),
+  nextValue: integer("next_value").notNull().default(1),
+});
+
+export const ticketCategories = pgTable("ticket_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  nameAr: text("name_ar").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  enabled: boolean("enabled").notNull().default(true),
+});
+
+export const ticketStatuses = pgTable("ticket_statuses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  nameAr: text("name_ar").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  kind: text("kind").notNull().default("open"),
+  requiresSummary: boolean("requires_summary").notNull().default(false),
+  enabled: boolean("enabled").notNull().default(true),
+});
+
+export const ticketPriorities = pgTable("ticket_priorities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  nameAr: text("name_ar").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  enabled: boolean("enabled").notNull().default(true),
+});
+
+export const tickets = pgTable("tickets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  ticketNumber: text("ticket_number").notNull(),
+  customerId: uuid("customer_id"),
+  contactId: uuid("contact_id"),
+  conversationId: uuid("conversation_id"),
+  leadId: uuid("lead_id"),
+  categoryId: uuid("category_id"),
+  subject: text("subject").notNull(),
+  description: text("description").notNull().default(""),
+  source: text("source").notNull().default("manual"),
+  departmentId: uuid("department_id"),
+  assignedEmployeeId: uuid("assigned_employee_id"),
+  priority: text("priority").notNull().default("normal"),
+  status: text("status").notNull().default("new"),
+  dueOn: date("due_on"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  resolutionSummary: text("resolution_summary").notNull().default(""),
+  reopenReason: text("reopen_reason").notNull().default(""),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  assignmentVersion: integer("assignment_version").notNull().default(1),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ticketConversationLinks = pgTable("ticket_conversation_links", {
+  organizationId: tenantColumn(),
+  ticketId: uuid("ticket_id").notNull(),
+  conversationId: uuid("conversation_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.ticketId, table.conversationId] })]);
+
+export const ticketEvents = pgTable("ticket_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  ticketId: uuid("ticket_id").notNull(),
+  kind: text("kind").notNull(),
+  fromValue: text("from_value").notNull().default(""),
+  toValue: text("to_value").notNull().default(""),
+  fromEmployeeId: uuid("from_employee_id"),
+  toEmployeeId: uuid("to_employee_id"),
+  actorId: uuid("actor_id"),
+  reason: text("reason").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const internalNotes = pgTable("internal_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  customerId: uuid("customer_id"),
+  leadId: uuid("lead_id"),
+  conversationId: uuid("conversation_id"),
+  ticketId: uuid("ticket_id"),
+  body: text("body").notNull(),
+  actorId: uuid("actor_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  userId: uuid("user_id").notNull(),
+  kind: text("kind").notNull(),
+  recordType: text("record_type").notNull(),
+  recordId: uuid("record_id").notNull(),
+  body: text("body").notNull().default(""),
+  dedupeKey: text("dedupe_key").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const auditEvents = pgTable("audit_events", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").default(sql`app_current_org()`).references(() => organizations.id),

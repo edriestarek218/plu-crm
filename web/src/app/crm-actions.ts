@@ -130,13 +130,18 @@ function leadInput(formData: FormData) {
     nextFollowUp: String(formData.get("nextFollowUp") ?? ""),
     tags: String(formData.get("tags") ?? ""),
     importedLeadId: String(formData.get("importedLeadId") ?? ""),
+    confirmCustomerId: String(formData.get("confirmCustomerId") ?? ""),
   };
 }
 
 export async function createLeadAction(formData: FormData) {
   const session = await requireUser();
   const result = await createLead(session, leadInput(formData));
-  if (!result.ok) redirect(`/crm/leads/new?error=${encodeURIComponent(result.error)}`);
+  if (!result.ok) {
+    const extra = result as { confirmCustomerId?: string; confirmName?: string };
+    const confirm = extra.confirmCustomerId ? `&confirm=${extra.confirmCustomerId}&confirmName=${encodeURIComponent(extra.confirmName ?? "")}` : "";
+    redirect(`/crm/leads/new?error=${encodeURIComponent(result.error)}${confirm}`);
+  }
   redirect(`/crm/leads/${result.id}`);
 }
 
@@ -224,8 +229,9 @@ export async function saveViewAction(formData: FormData) {
   await saveSavedView(session, {
     datasetKey,
     viewMode: String(formData.get("viewMode") ?? "list"),
-    filters: { q: String(formData.get("q") ?? ""), status: String(formData.get("status") ?? "") },
-    columnKeys: String(formData.get("columnKeys") ?? "").split(",").map((key) => key.trim()).filter(Boolean),
+    filters: { q: String(formData.get("q") ?? ""), status: String(formData.get("status") ?? ""), view: String(formData.get("view") ?? ""), priority: String(formData.get("priority") ?? "") },
+    columnKeys: [...formData.getAll("column"), ...String(formData.get("columnKeys") ?? "").split(",")].map((key) => String(key).trim()).filter(Boolean),
   });
-  redirect(datasetKey === "lead" ? "/crm/leads?saved=1" : "/crm/customers?saved=1");
+  const home = datasetKey === "ticket" ? "/crm/tickets" : datasetKey === "lead" ? "/crm/leads" : "/crm/customers";
+  redirect(`${home}?saved=1`);
 }

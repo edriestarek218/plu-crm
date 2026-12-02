@@ -4,6 +4,8 @@ import { hasGrant } from "@/server/access";
 import { getSession, isOwner } from "@/server/auth";
 import { customerMetrics } from "@/server/crm/customers";
 import { crmDashboard } from "@/server/crm/leads";
+import { inboxMetrics } from "@/server/crm/inbox";
+import { ticketMetrics } from "@/server/crm/tickets";
 import { taskCounts } from "@/server/crm/work";
 import { invoiceMetrics } from "@/server/invoices";
 
@@ -14,6 +16,8 @@ export default async function DashboardPage() {
   const people = await customerMetrics(session);
   const pipeline = await crmDashboard(session, 30);
   const work = await taskCounts(session);
+  const inbox = await inboxMetrics(session);
+  const service = await ticketMetrics(session);
   const statusCount = (label: string) => metrics?.statuses.find((row) => row.label === label)?.count ?? 0;
 
   return (
@@ -62,6 +66,36 @@ export default async function DashboardPage() {
             <Metric label="Upcoming follow-ups" value={String(work.upcoming)} />
           </div>
           <Link href="/crm/tasks?view=overdue" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">Open overdue tasks</Link>
+        </section>
+      ) : null}
+      {inbox ? (
+        <section className="mt-8" aria-label="Conversations">
+          <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Conversations</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric label="Open conversations" value={String(inbox.open)} />
+            <Metric label="Unassigned" value={String(inbox.unassigned)} />
+            <Metric label="Assigned to you" value={String(inbox.mine)} />
+            <Metric label="Unread incoming" value={String(inbox.unread)} />
+          </div>
+          <p className="mt-3 text-sm text-ink/70">Unread counts only recorded incoming messages. Drafts, outgoing records, and internal notes are excluded. These are not provider delivery statistics.</p>
+          {inbox.open === 0 ? <p className="mt-3 text-sm text-ink/75">No open conversations are stored.</p> : null}
+          <Link href="/crm/inbox" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">Open inbox</Link>
+        </section>
+      ) : null}
+      {service ? (
+        <section className="mt-8" aria-label="Tickets">
+          <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Tickets</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric label="Open tickets" value={String(service.open)} />
+            <Metric label="Assigned to you" value={String(service.mine)} />
+            <Metric label="Overdue" value={String(service.overdue)} />
+            <Metric label="Resolved" value={String(service.resolved)} />
+            <Metric label="Reopened" value={String(service.reopened)} />
+          </div>
+          <ul className="mt-3 grid gap-1 text-sm">{service.byStatus.map((row) => <li key={row.status}>{row.status}: {row.n}</li>)}</ul>
+          <ul className="mt-2 grid gap-1 text-sm">{service.byPriority.map((row) => <li key={row.priority}>{row.priority}: {row.n}</li>)}</ul>
+          {service.open === 0 ? <p className="mt-3 text-sm text-ink/75">No open tickets are stored.</p> : null}
+          <Link href="/crm/tickets" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">Open tickets</Link>
         </section>
       ) : null}
       {metrics ? (

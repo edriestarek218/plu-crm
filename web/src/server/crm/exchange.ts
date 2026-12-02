@@ -1,8 +1,10 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type { Session } from "../access";
 import { saveConfigurableValue } from "../columns";
-import { contacts, customerActivities, customerExternalRefs, customers, datasets, fields, leads } from "../db/schema";
+import { contacts, conversations, customerActivities, customerExternalRefs, customers, datasets, fields, leads, messages, tickets } from "../db/schema";
+import { createConversation, recordMessage } from "./inbox";
 import { createLead } from "./leads";
+import { createTicket } from "./tickets";
 import { createTask, recordFollowUp } from "./work";
 import type { SourceCell } from "../exchange/parse";
 import { convertCell } from "../exchange/service";
@@ -83,6 +85,15 @@ async function matchRecords(profile: Profile, values: Record<string, string | nu
   if (profile.datasetKey === "contact") return matchContacts(profile.identityFields, values);
   if (profile.datasetKey === "lead") return matchLeads(profile.identityFields, values);
   if (profile.datasetKey === "customer") return matchCustomers(profile.identityFields, values);
+  if (profile.datasetKey === "ticket") {
+    if (values.id) return currentDb().select().from(tickets).where(eq(tickets.id, values.id));
+    if (values.ticket_number) return currentDb().select().from(tickets).where(eq(tickets.ticketNumber, values.ticket_number));
+  }
+  if (profile.datasetKey === "message" && values.external_ref) return currentDb().select().from(messages).where(eq(messages.externalRef, values.external_ref));
+  if (profile.datasetKey === "conversation") {
+    if (values.id) return currentDb().select().from(conversations).where(eq(conversations.id, values.id));
+    if (values.business_number) return currentDb().select().from(conversations).where(eq(conversations.businessNumber, values.business_number));
+  }
   return [];
 }
 
@@ -156,6 +167,9 @@ export async function writeCrmRow(session: Session, datasetKey: string, values: 
   if (datasetKey === "lead") return writeLead(session, values, action);
   if (datasetKey === "task") return writeTask(session, values);
   if (datasetKey === "follow_up") return writeFollowUp(session, values);
+  if (datasetKey === "conversation") return writeConversation(session, values);
+  if (datasetKey === "ticket") return writeTicket(session, values, action);
+  if (datasetKey === "message") return writeMessage(session, values);
   return writeCustomer(session, values, action);
 }
 
@@ -191,6 +205,59 @@ async function writeLead(session: Session, values: Record<string, string | null>
 
 async function writeTask(session: Session, values: Record<string, string | null>) {
   const created = await createTask(session, { title: values.title ?? "", customerId: values.customer_id ?? "", leadId: values.lead_id ?? "", dueOn: values.due_on ?? "" });
+  if (!created.ok) throw new Error(created.error);
+  return created.id;
+}
+
+async function writeConversation(session: Session, values: Record<string, string | null>) {
+  const created = await createConversation(session, { subject: values.subject ?? "", customerId: values.customer_id ?? "", priority: values.priority ?? "" });
+  if (!created.ok) throw new Error(created.error);
+  return created.id;
+}
+
+async function writeTicket(session: Session, values: Record<string, string | null>, action: string) {
+  if (action === "update" || values.ticket_number || values.id) {
+    const matches = values.id
+      ? await currentDb().select().from(tickets).where(eq(tickets.id, values.id))
+      : values.ticket_number
+        ? await currentDb().select().from(tickets).where(eq(tickets.ticketNumber, values.ticket_number))
+        : [];
+    const row = matches[0];
+    if (row && action !== "create") {
+      await currentDb().update(tickets).set({
+        ...(values.subject ? { subject: values.subject } : {}),
+        ...(values.status ? { status: values.status } : {}),
+        ...(values.priority ? { priority: values.priority } : {}),
+        updatedAt: new Date(),
+      }).where(eq(tickets.id, row.id));
+      return row.id;
+    }
+    if (row) return row.id;
+  }
+  const created = await createTicket(session, {
+    subject: values.subject ?? "",
+    description: values.description ?? "",
+    customerId: values.customer_id ?? "",
+    priority: values.priority ?? "normal",
+  });
+  if (!created.ok) throw new Error(created.error);
+  return created.id;
+}
+
+async function writeMessage(session: Session, values: Record<string, string | null>) {
+  let conversationId = values.conversation_id ?? "";
+  if (!conversationId && values.business_number) {
+    const [conversation] = await currentDb().select().from(conversations).where(eq(conversations.businessNumber, values.business_number)).limit(1);
+    conversationId = conversation?.id ?? "";
+  }
+  if (!conversationId) throw new Error("The conversation identifier does not match a conversation.");
+  const created = await recordMessage(session, {
+    conversationId,
+    direction: values.direction === "out" ? "out" : "in",
+    body: values.body ?? "",
+    externalRef: values.external_ref ?? "",
+    provenance: "Historical import. Recorded locally. Not a live message and not delivered.",
+  });
   if (!created.ok) throw new Error(created.error);
   return created.id;
 }

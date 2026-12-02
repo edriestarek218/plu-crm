@@ -14,6 +14,9 @@ export const DATASET_CONTRACTS: DatasetContract[] = [
   { key: "lead", label: "Leads", enabled: true, identity: ["imported_lead_id"], identitySets: [["id"], ["business_number"], ["imported_lead_id"]] },
   { key: "task", label: "Tasks", enabled: true, identity: ["id"], identitySets: [["id"]] },
   { key: "follow_up", label: "Follow-ups", enabled: true, identity: ["id"], identitySets: [["id"]] },
+  { key: "conversation", label: "Conversations", enabled: true, identity: ["id"], identitySets: [["id"], ["business_number"]] },
+  { key: "message", label: "Recorded messages", enabled: true, identity: ["external_ref"], identitySets: [["id"], ["external_ref"]] },
+  { key: "ticket", label: "Tickets", enabled: true, identity: ["id"], identitySets: [["id"], ["ticket_number"]] },
   { key: "external_order", label: "External orders", enabled: false, identity: [] },
   { key: "external_invoice", label: "External invoices", enabled: false, identity: [] },
   { key: "invoice_line", label: "Invoice line items", enabled: false, identity: [] },
@@ -24,7 +27,7 @@ export const DATASET_CONTRACTS: DatasetContract[] = [
   { key: "partner", label: "Partners", enabled: false, identity: [] },
   { key: "kpi_result", label: "KPI results", enabled: false, identity: [] },
   { key: "monthly_result", label: "Historical monthly results", enabled: false, identity: [] },
-  { key: "ticket", label: "Tickets and conversation history", enabled: false, identity: [] },
+  { key: "conversation_history", label: "Legacy conversation bundle", enabled: false, identity: [] },
 ];
 
 export function datasetContract(key: string) {

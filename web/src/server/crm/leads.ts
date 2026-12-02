@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { saveConfigurableValue } from "../columns";
-import { createCustomer, customFields, customerVisibility, getCustomer } from "./customers";
+import { createCustomer, customFields, getCustomer } from "./customers";
 import {
   customerActivities,
   customers,
@@ -38,6 +38,7 @@ export type LeadInput = {
   nextFollowUp?: string;
   tags?: string;
   importedLeadId?: string;
+  confirmCustomerId?: string;
 };
 
 async function actorEmployee(session: Session) {
@@ -101,14 +102,27 @@ async function resolveCustomer(session: Session, input: LeadInput) {
   if (!name) return { ok: false as const, error: "Choose a customer or enter a new customer name." };
   const email = input.newCustomerEmail ? normalizeEmail(input.newCustomerEmail) : "";
   const phone = input.newCustomerPhone ? normalizePhone(input.newCustomerPhone) : "";
-  const matches = email || phone
-    ? await currentDb().select({ id: customers.id }).from(customers).where(and(
-      isNull(customers.archivedAt),
-      or(email ? eq(customers.emailNormalized, email) : undefined, phone ? eq(customers.phoneNormalized, phone) : undefined),
-    ))
+  const emailMatches = email
+    ? await currentDb().select({ id: customers.id }).from(customers).where(and(isNull(customers.archivedAt), eq(customers.emailNormalized, email)))
     : [];
-  if (matches.length > 1) return { ok: false as const, error: "More than one customer matches that email or phone. Choose the customer explicitly." };
-  if (matches.length === 1) return { ok: true as const, id: matches[0].id };
+  const phoneMatches = phone
+    ? await currentDb().select({ id: customers.id }).from(customers).where(and(isNull(customers.archivedAt), eq(customers.phoneNormalized, phone)))
+    : [];
+  const emailIds = new Set(emailMatches.map((row) => row.id));
+  const phoneIds = new Set(phoneMatches.map((row) => row.id));
+  if (email && phone && emailIds.size && phoneIds.size && [...emailIds].every((id) => !phoneIds.has(id))) {
+    return { ok: false as const, error: "The email and phone point to different customers. Choose the customer explicitly." };
+  }
+  const matchIds = [...new Set([...emailIds, ...phoneIds])];
+  if (matchIds.length > 1) return { ok: false as const, error: "More than one customer matches. Choose the customer explicitly." };
+  if (matchIds.length === 1) {
+    const allowed = await getCustomer(session, matchIds[0]);
+    if (!allowed) return { ok: false as const, error: "A matching customer is outside your access. An owner can link it." };
+    if (input.confirmCustomerId !== allowed.customer.id) {
+      return { ok: false as const, error: "Confirm this customer before creating the lead.", confirmCustomerId: allowed.customer.id, confirmName: allowed.customer.displayName };
+    }
+    return { ok: true as const, id: allowed.customer.id };
+  }
   const created = await createCustomer(session, { displayName: name, email: input.newCustomerEmail, phone: input.newCustomerPhone });
   if (!created.ok) return created;
   return { ok: true as const, id: created.id };
@@ -255,7 +269,7 @@ export async function listLeads(session: Session, query: { q?: string; pipeline?
     const term = query.q?.trim();
     if (term) {
       const pattern = `%${term}%`;
-      filters.push(or(ilike(leads.title, pattern), ilike(leads.businessNumber, pattern), ilike(leads.importedLeadId, pattern))!);
+      filters.push(or(ilike(leads.title, pattern), ilike(leads.businessNumber, pattern), ilike(leads.importedLeadId, pattern), sql`${leads.id}::text ilike ${pattern}`)!);
     }
     const where = and(...filters);
     const [count] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(where);
@@ -322,7 +336,7 @@ export async function saveLeadCustom(session: Session, leadId: string, fieldId: 
   });
 }
 
-export async function pipelineBoard(session: Session, pipelineId: string, query: { q?: string; assigned?: string; department?: string; from?: string; to?: string }) {
+export async function pipelineBoard(session: Session, pipelineId: string, query: { q?: string; assigned?: string; department?: string; from?: string; to?: string; take?: Record<string, number> }) {
   if (!canReadLeads(session) || !hasGrant(session, "crm.pipeline", "read")) return null;
   return withTenant(session, async () => {
     const [pipeline] = await currentDb().select().from(pipelines).where(eq(pipelines.id, pipelineId)).limit(1);
@@ -336,13 +350,20 @@ export async function pipelineBoard(session: Session, pipelineId: string, query:
     if (query.q?.trim()) filters.push(ilike(leads.title, `%${query.q.trim()}%`));
     if (query.from) filters.push(sql`${leads.expectedClose} >= ${query.from}::date`);
     if (query.to) filters.push(sql`${leads.expectedClose} <= ${query.to}::date`);
-    const rows = await currentDb().select({ lead: leads, customerName: customers.displayName }).from(leads).innerJoin(customers, eq(customers.id, leads.customerId)).where(and(...filters)).orderBy(desc(leads.updatedAt)).limit(300);
+    const rows: { lead: typeof leads.$inferSelect; customerName: string }[] = [];
+    const shown: Record<string, number> = {};
+    for (const stage of stages) {
+      const limit = Math.min(500, Math.max(25, query.take?.[stage.id] ?? 25));
+      shown[stage.id] = limit;
+      const batch = await currentDb().select({ lead: leads, customerName: customers.displayName }).from(leads).innerJoin(customers, eq(customers.id, leads.customerId)).where(and(...filters, eq(leads.stageId, stage.id))).orderBy(desc(leads.updatedAt)).limit(limit);
+      rows.push(...batch);
+    }
     const counts = await currentDb().select({
       stageId: leads.stageId,
       n: sql<number>`count(*)::int`,
       value: sql<string>`coalesce(sum(${leads.estimatedValue}), 0)::text`,
     }).from(leads).where(and(...filters)).groupBy(leads.stageId);
-    return { pipeline, stages, rows, counts };
+    return { pipeline, stages, rows, counts, shown };
   });
 }
 
@@ -414,16 +435,12 @@ export async function reportingDate() {
 export async function leadChoices(session: Session) {
   if (!canReadLeads(session)) return { employees: [], departments: [], customers: [], pipelines: [], leads: [] };
   return withTenant(session, async () => {
-    const visible = await leadScope(session);
-    const buyersVisible = await customerVisibility(session);
-    const [people, teams, buyers, boards, recent] = await Promise.all([
+    const [people, teams, boards] = await Promise.all([
       currentDb().select().from(employees).orderBy(asc(employees.displayName)),
       currentDb().select().from(departments).orderBy(asc(departments.name)),
-      currentDb().select({ id: customers.id, displayName: customers.displayName }).from(customers).where(and(isNull(customers.archivedAt), buyersVisible)).orderBy(asc(customers.displayName)).limit(200),
       currentDb().select().from(pipelines).where(isNull(pipelines.archivedAt)).orderBy(asc(pipelines.name)),
-      currentDb().select({ id: leads.id, title: leads.title, businessNumber: leads.businessNumber }).from(leads).where(and(isNull(leads.archivedAt), visible)).orderBy(desc(leads.updatedAt)).limit(100),
     ]);
-    return { employees: people, departments: teams, customers: buyers, pipelines: boards, leads: recent };
+    return { employees: people, departments: teams, customers: [] as { id: string; displayName: string }[], pipelines: boards, leads: [] as { id: string; title: string; businessNumber: string }[] };
   });
 }
 

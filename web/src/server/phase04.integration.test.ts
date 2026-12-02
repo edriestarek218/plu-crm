@@ -83,7 +83,9 @@ afterAll(async () => {
 
 it("creates a customer once, a lead, a stage change, a task, and two follow-ups", async () => {
   const first = await createLead(owner, { title: "Wedding roses", newCustomerName: "هدى", newCustomerEmail: "huda@example.com", newCustomerPhone: "+966 55 100 2000", assignedEmployeeId: salesEmployee, source: "Walk-in" });
-  const second = await createLead(owner, { title: "Repeat order", newCustomerName: "Someone else", newCustomerEmail: "huda@example.com" });
+  const unconfirmed = await createLead(owner, { title: "Repeat order", newCustomerName: "Someone else", newCustomerEmail: "huda@example.com" });
+  expect(unconfirmed.ok).toBe(false);
+  const second = await createLead(owner, { title: "Repeat order", newCustomerName: "Someone else", newCustomerEmail: "huda@example.com", confirmCustomerId: first.ok ? (await getLead(owner, first.id))?.lead.customerId : "" });
   expect(first.ok && second.ok).toBe(true);
   if (!first.ok || !second.ok) return;
   expect(first.businessNumber).toMatch(/^LD-/);
@@ -150,9 +152,11 @@ it("creates a customer once, a lead, a stage change, a task, and two follow-ups"
 
 it("lists a hundred extra leads from the database", async () => {
   const [pipeline] = await withTenant(owner, () => currentDb().select().from(pipelines).where(eq(pipelines.key, "default")).limit(1));
+  let stageId = "";
   await withTenant(owner, async () => {
     const [customer] = await currentDb().select().from(customers).limit(1);
     const [stage] = await currentDb().select().from(pipelineStages).where(eq(pipelineStages.pipelineId, pipeline.id)).limit(1);
+    stageId = stage.id;
     await currentDb().insert(leads).values(Array.from({ length: 100 }, (_, index) => ({
       businessNumber: `LD-B${String(index).padStart(4, "0")}`,
       customerId: customer.id,
@@ -166,7 +170,7 @@ it("lists a hundred extra leads from the database", async () => {
   const listed = await listLeads(owner, { q: "Bench 12" });
   const listMs = Date.now() - listStarted;
   const boardStarted = Date.now();
-  const board = await pipelineBoard(owner, pipeline.id, {});
+  const board = await pipelineBoard(owner, pipeline.id, { take: { [stageId]: 200 } });
   const boardMs = Date.now() - boardStarted;
   const dashStarted = Date.now();
   const dash = await crmDashboard(owner);
