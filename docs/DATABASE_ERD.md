@@ -1,0 +1,29 @@
+# Database ERD
+
+The diagram is the schema that is actually migrated. Payroll, chocolate, signoff, and missing-invoice tables are absent on purpose.
+
+```mermaid
+erDiagram
+  users ||--o{ user_roles : has
+  roles ||--o{ user_roles : grants
+  users ||--o{ import_batches : stages
+  users ||--o{ audit_events : writes
+  datasets ||--o{ fields : defines
+  datasets ||--o{ formulas : owns
+  datasets ||--o{ page_configs : renders
+  formulas ||--o{ formula_versions : versions
+  formulas ||--o{ formula_test_cases : tests
+  formula_versions ||--o{ formula_dependencies : reads
+  formula_versions ||--o{ formula_test_results : records
+  formula_test_cases ||--o{ formula_test_results : expects
+  import_batches ||--o{ import_batch_rows : contains
+  import_batches ||--o{ sales_invoices : last_import
+  sales_invoices ||--o{ current_calculations : latest
+  sales_invoices ||--o{ calculation_snapshots : history
+  formula_versions ||--o{ current_calculations : produced
+  formula_versions ||--o{ calculation_snapshots : produced
+```
+
+`formulas.published_version_id` points at one `formula_versions` row. That pointer is application-enforced. The three live invoice expressions are reached only through it.
+
+Cross-department review is a query over `sales_invoices`, not a separate table. It does not write `exception_status`.

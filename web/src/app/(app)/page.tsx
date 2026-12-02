@@ -1,0 +1,64 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { hasGrant } from "@/server/access";
+import { getSession, isOwner } from "@/server/auth";
+import { invoiceMetrics } from "@/server/invoices";
+
+export default async function DashboardPage() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const metrics = await invoiceMetrics(session);
+  const statusCount = (label: string) => metrics?.statuses.find((row) => row.label === label)?.count ?? 0;
+
+  return (
+    <main className="mx-auto max-w-5xl">
+      <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Dashboard</p>
+      <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">Good day, {session.name}</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">
+        {session.organizationName ?? "No tenant is assigned to this account."} This home shows only records your role is allowed to read.
+      </p>
+
+      {metrics ? (
+        <section className="mt-8" aria-label="Invoice ledger">
+          <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Sales invoice ledger</h2>
+          <p className="mt-1 text-xs text-ink/55">Source: sales_invoices and current_calculations for this organization, where exception status is stored.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Metric label="Invoice rows" value={String(metrics.invoiceCount)} />
+            <Metric label="Ready" value={String(statusCount("READY"))} />
+            <Metric label="Duplicate invoice" value={String(statusCount("DUPLICATE INVOICE"))} />
+            <Metric label="Missing lead" value={String(statusCount("MISSING LEAD ID"))} />
+            <Metric label="Incomplete costs" value={String(statusCount("INCOMPLETE DIRECT COSTS"))} />
+            <Metric label="Negative gross profit" value={String(statusCount("NEGATIVE GP — REVIEW"))} />
+          </div>
+          {metrics.invoiceCount === 0 ? (
+            <p className="mt-4 max-w-xl text-sm leading-6 text-ink/75">The sales invoice ledger is empty. These zeroes are the stored counts, not sample performance.</p>
+          ) : null}
+          {isOwner(session) ? (
+            <p className="mt-4 text-sm text-ink/75">{metrics.publishedFormulas} published formulas are active for this organization.</p>
+          ) : null}
+          <Link href="/finance/invoices" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">
+            Open the ledger
+          </Link>
+        </section>
+      ) : (
+        <section className="mt-8 rounded-lg border border-line bg-porcelain px-5 py-6">
+          <h2 className="font-medium">Invoice metrics are unavailable</h2>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-ink/75">
+            {hasGrant(session, "platform.dashboard", "read")
+              ? "Platform administration does not include tenant invoices, payroll, or other private business records."
+              : "This role does not include the sales invoice ledger. No substitute figures are shown."}
+          </p>
+        </section>
+      )}
+    </main>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-line bg-porcelain px-4 py-4">
+      <p className="font-[family-name:var(--font-display)] text-3xl text-leaf">{value}</p>
+      <p className="mt-1 text-sm text-ink/70">{label}</p>
+    </div>
+  );
+}

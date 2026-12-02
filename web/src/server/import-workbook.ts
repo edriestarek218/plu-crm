@@ -1,0 +1,275 @@
+import ExcelJS from "exceljs";
+import { and, eq, sql } from "drizzle-orm";
+import { HEADER_TO_FIELD, REQUIRED_HEADERS, RESERVED_SOURCE_HEADERS } from "@/lib/import-headers";
+import { percentageFromExcelValue } from "@/lib/percentage";
+import { hasGrant, type Session } from "./access";
+import { saveConfigurableValue, validateFieldValue } from "./columns";
+import { currentDb, withTenant } from "./tenant";
+import { auditEvents, datasets, fieldPermissions, fields, importBatchRows, importBatches, importFieldMappings, salesInvoices } from "./db/schema";
+import { recalculateAll } from "./invoices";
+
+export { HEADER_TO_FIELD };
+
+const DECIMAL_FIELDS = new Set([
+  "subtotal",
+  "totalDiscount",
+  "deliveryCustomerCharge",
+  "amount",
+  "materialPackagingCost",
+  "osossProvisionalNetProfit",
+  "actualDeliveryExpense",
+  "otherDirectExpenses",
+]);
+
+export type ParsedImportRow = {
+  sourceRow: number;
+  payload: Record<string, string | null>;
+  errors: string[];
+};
+
+function cellText(value: ExcelJS.CellValue): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+  }
+  if (typeof value === "object" && value && "result" in value) {
+    return cellText(value.result as ExcelJS.CellValue);
+  }
+  if (typeof value === "object" && value && "text" in value) {
+    return cellText(String(value.text));
+  }
+  return String(value);
+}
+
+export async function parseInvoiceWorkbook(
+  buffer: Buffer,
+  extras: { header: string; fieldKey: string; dataType?: string }[] = [],
+): Promise<{ headerError?: string; rows: ParsedImportRow[] }> {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+  const sheet = workbook.worksheets[0];
+  if (!sheet) return { headerError: "The workbook has no worksheet.", rows: [] };
+  const headerRow = sheet.getRow(1);
+  const columns = new Map<string, number>();
+  headerRow.eachCell((cell, col) => {
+    const text = cellText(cell.value);
+    if (text) columns.set(text, col);
+  });
+  const missing = REQUIRED_HEADERS.filter((header) => !columns.has(header));
+  if (missing.length) {
+    return { headerError: `Missing columns: ${missing.join(", ")}`, rows: [] };
+  }
+  const rows: ParsedImportRow[] = [];
+  for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber += 1) {
+    const row = sheet.getRow(rowNumber);
+    const payload: Record<string, string | null> = {};
+    let any = false;
+    for (const [header, field] of Object.entries(HEADER_TO_FIELD)) {
+      const col = columns.get(header);
+      const value = col ? cellText(row.getCell(col).value) : null;
+      if (value !== null) any = true;
+      payload[field] = value;
+    }
+    for (const extra of extras) {
+      if (RESERVED_SOURCE_HEADERS.has(extra.header) || !columns.has(extra.header)) continue;
+      const cell = row.getCell(columns.get(extra.header) ?? 0);
+      const value = extra.dataType === "percentage" ? percentageFromExcelValue(cell.value, cell.numFmt) : cellText(cell.value);
+      if (value !== null) any = true;
+      payload[`extra:${extra.fieldKey}`] = value;
+    }
+    if (!any) continue;
+    const errors: string[] = [];
+    if (!payload.invoiceNumber) errors.push("Invoice Number is required.");
+    for (const field of DECIMAL_FIELDS) {
+      const value = payload[field];
+      if (value !== null && !/^-?\d+(\.\d+)?$/.test(value)) errors.push(`${field} must be a number or blank.`);
+    }
+    if (payload.orderDate && !/^\d{4}-\d{2}-\d{2}$/.test(payload.orderDate)) {
+      errors.push("Order Date must be a date.");
+    }
+    rows.push({ sourceRow: rowNumber, payload, errors });
+  }
+  return { rows };
+}
+
+export async function stageImport(session: Session, department: "Flowers" | "Events", fileName: string, buffer: Buffer) {
+  if (!hasGrant(session, "import", "commit")) return { ok: false as const, error: "Forbidden" as const };
+  return withTenant(session, () => stageImportInTenant(session, department, fileName, buffer));
+}
+
+async function explicitImportColumns() {
+  const mappings = await currentDb()
+    .select()
+    .from(importFieldMappings)
+    .where(eq(importFieldMappings.sourceWorkbook, "explicit"));
+  const extras = [];
+  for (const mapping of mappings) {
+    if (RESERVED_SOURCE_HEADERS.has(mapping.sourceHeader)) continue;
+    const [row] = await currentDb()
+      .select({ field: fields })
+      .from(fields)
+      .innerJoin(datasets, eq(datasets.id, fields.datasetId))
+      .where(and(eq(datasets.key, "sales_invoice"), eq(fields.key, mapping.canonicalFieldKey)))
+      .limit(1);
+    const field = row?.field;
+    if (!field || field.archived || field.sourceKind === "calculated") continue;
+    extras.push({ header: mapping.sourceHeader, field });
+  }
+  return extras;
+}
+
+async function stageImportInTenant(session: Session, department: "Flowers" | "Events", fileName: string, buffer: Buffer) {
+  const database = currentDb();
+  const extras = await explicitImportColumns();
+  const parsed = await parseInvoiceWorkbook(
+    buffer,
+    extras.map((item) => ({ header: item.header, fieldKey: item.field.key, dataType: item.field.dataType })),
+  );
+  for (const row of parsed.rows) {
+    for (const item of extras) {
+      const key = `extra:${item.field.key}`;
+      if (!(key in row.payload)) continue;
+      const grants = await database.select().from(fieldPermissions).where(eq(fieldPermissions.fieldId, item.field.id));
+      const canWrite = grants.length === 0 || grants.some((grant) => session.roles.includes(grant.roleCode) && grant.canWrite);
+      if (!canWrite) {
+        row.errors.push(`You cannot import “${item.header}”.`);
+        continue;
+      }
+      const parsedValue = validateFieldValue(item.field, row.payload[key]);
+      if (!parsedValue.ok) row.errors.push(`${item.header}: ${parsedValue.error}`);
+    }
+  }
+  const [batch] = await database
+    .insert(importBatches)
+    .values({ actorId: session.userId, department, fileName, status: parsed.headerError ? "rejected" : "staging" })
+    .returning();
+  if (parsed.headerError) {
+    return { ok: true as const, batchId: batch.id, headerError: parsed.headerError, rows: [] as ParsedImportRow[] };
+  }
+  const counts = new Map<string, number>();
+  for (const row of parsed.rows) {
+    const key = row.payload.invoiceNumber ?? "";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const staged = [];
+  for (const row of parsed.rows) {
+    const invoiceNumber = row.payload.invoiceNumber ?? "";
+    const [{ count }] = invoiceNumber
+      ? await database
+          .select({ count: sql<number>`count(*)::int` })
+          .from(salesInvoices)
+          .where(and(eq(salesInvoices.department, department), eq(salesInvoices.invoiceNumber, invoiceNumber)))
+      : [{ count: 0 }];
+    staged.push({
+      batchId: batch.id,
+      sourceRow: row.sourceRow,
+      payload: row.payload,
+      errors: row.errors,
+      duplicateInFile: (counts.get(invoiceNumber) ?? 0) > 1,
+      existingCount: count,
+    });
+  }
+  if (staged.length) await database.insert(importBatchRows).values(staged);
+  return { ok: true as const, batchId: batch.id, headerError: undefined, rows: staged };
+}
+
+export async function commitImport(session: Session, batchId: string) {
+  if (!hasGrant(session, "import", "commit")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, () => commitImportInTenant(session, batchId));
+}
+
+async function commitImportInTenant(session: Session, batchId: string) {
+  const database = currentDb();
+  const [batch] = await database.select().from(importBatches).where(eq(importBatches.id, batchId)).limit(1);
+  if (!batch || batch.status !== "staging") return { ok: false as const, error: "This import is not waiting to be committed." };
+  const rows = await database.select().from(importBatchRows).where(eq(importBatchRows.batchId, batchId));
+  const typeErrors = rows.filter((row) => (row.errors as string[]).length > 0);
+  if (typeErrors.length) {
+    return { ok: false as const, error: "Fix the invalid rows before committing. Nothing was saved." };
+  }
+  const ambiguous = rows.filter((row) => row.existingCount > 1);
+  if (ambiguous.length) {
+    return {
+      ok: false as const,
+      error: "Some invoice numbers already have more than one row. Update those rows individually. Nothing was saved.",
+    };
+  }
+  for (const row of rows) {
+      const payload = row.payload as Record<string, string | null>;
+      const [existing] = await database
+        .select()
+        .from(salesInvoices)
+        .where(and(eq(salesInvoices.department, batch.department), eq(salesInvoices.invoiceNumber, payload.invoiceNumber ?? "")))
+        .limit(1);
+      const keepSeparateSourceRow = row.duplicateInFile && row.existingCount === 0;
+      let invoiceId = existing && !keepSeparateSourceRow ? existing.id : "";
+      if (existing && !keepSeparateSourceRow) {
+        await database
+          .update(salesInvoices)
+          .set({
+            leadId: payload.leadId,
+            orderDate: payload.orderDate,
+            subtotal: payload.subtotal,
+            totalDiscount: payload.totalDiscount,
+            deliveryCustomerCharge: payload.deliveryCustomerCharge,
+            amount: payload.amount,
+            materialPackagingCost: payload.materialPackagingCost,
+            osossProvisionalNetProfit: payload.osossProvisionalNetProfit,
+            osossCustomerId: payload.osossCustomerId,
+            actualDeliveryExpense: payload.actualDeliveryExpense ?? existing.actualDeliveryExpense,
+            otherDirectExpenses: payload.otherDirectExpenses ?? existing.otherDirectExpenses,
+            importBatchId: batch.id,
+            sourceRow: row.sourceRow,
+            updatedAt: new Date(),
+          })
+          .where(eq(salesInvoices.id, existing.id));
+      } else {
+        const [inserted] = await database.insert(salesInvoices).values({
+          department: batch.department,
+          invoiceNumber: payload.invoiceNumber ?? "",
+          leadId: payload.leadId,
+          orderDate: payload.orderDate,
+          subtotal: payload.subtotal,
+          totalDiscount: payload.totalDiscount,
+          deliveryCustomerCharge: payload.deliveryCustomerCharge,
+          amount: payload.amount,
+          materialPackagingCost: payload.materialPackagingCost,
+          osossProvisionalNetProfit: payload.osossProvisionalNetProfit,
+          osossCustomerId: payload.osossCustomerId,
+          actualDeliveryExpense: payload.actualDeliveryExpense,
+          otherDirectExpenses: payload.otherDirectExpenses,
+          importBatchId: batch.id,
+          sourceSheet: batch.department === "Flowers" ? "Ossos Flowers Import — LIVE" : "Ossos Events Import — LIVE",
+          sourceRow: row.sourceRow,
+        })
+          .returning({ id: salesInvoices.id });
+        if (!inserted) throw new Error("The invoice row was not stored.");
+        invoiceId = inserted.id;
+      }
+      for (const [key, value] of Object.entries(payload)) {
+        if (!key.startsWith("extra:") || value === null || value === "") continue;
+        const [field] = await database
+          .select({ id: fields.id })
+          .from(fields)
+          .innerJoin(datasets, eq(datasets.id, fields.datasetId))
+          .where(and(eq(datasets.key, "sales_invoice"), eq(fields.key, key.slice(6))))
+          .limit(1);
+        if (!field) throw new Error(`Import column ${key.slice(6)} was not found.`);
+        const saved = await saveConfigurableValue(session, field.id, invoiceId, value, { viaImport: true });
+        if (!saved.ok) throw new Error(saved.error);
+      }
+    }
+  await database.update(importBatches).set({ status: "committed" }).where(eq(importBatches.id, batchId));
+    await database.insert(auditEvents).values({
+      actorId: session.userId,
+      action: "commit-import",
+      entity: "import_batch",
+      entityId: batchId,
+      after: { department: batch.department, rows: rows.length, fileName: batch.fileName },
+    });
+  await recalculateAll(database);
+  return { ok: true as const };
+}

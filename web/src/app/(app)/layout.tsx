@@ -1,0 +1,50 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { Shell, type ShellLink } from "@/components/shell";
+import { hasGrant } from "@/server/access";
+import { getSession } from "@/server/auth";
+import { brandSettings } from "@/server/db/schema";
+import { currentDb, withTenant } from "@/server/tenant";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const jar = await cookies();
+  const collapsed = jar.get("plu_sidebar")?.value === "collapsed";
+  const brand = session.organizationId
+    ? await withTenant(session, async () => {
+        const [row] = await currentDb()
+          .select()
+          .from(brandSettings)
+          .where(eq(brandSettings.organizationId, session.organizationId!))
+          .limit(1);
+        return row ?? null;
+      })
+    : null;
+  const links: ShellLink[] = [{ href: "/", label: "Dashboard", workspace: "Overview" }];
+  if (hasGrant(session, "finance.invoices", "read")) {
+    links.push({ href: "/finance/invoices", label: "Sales invoices", workspace: "Finance" });
+  }
+  if (hasGrant(session, "studio", "read")) {
+    links.push({ href: "/studio/columns", label: "Columns", workspace: "Configuration" });
+    links.push({ href: "/studio/equations", label: "Equations", workspace: "Configuration" });
+    links.push({ href: "/studio/coverage", label: "Coverage", workspace: "Configuration" });
+  }
+
+  return (
+    <Shell
+      productName={brand?.productName ?? "PLU"}
+      attribution={brand?.attribution ?? "Powered by Scortech"}
+      legallyCleared={brand?.nameLegallyCleared ?? false}
+      organizationName={session.organizationName}
+      synthetic={session.synthetic}
+      userName={session.name}
+      roleLabel={session.roles.join(", ") || "Signed in"}
+      collapsed={collapsed}
+      links={links}
+    >
+      {children}
+    </Shell>
+  );
+}

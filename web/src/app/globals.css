@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plex);
+  --font-display: var(--font-fraunces);
+  --color-paper: #f4f1e9;
+  --color-ink: #202421;
+  --color-leaf: #142c26;
+  --color-leaf-deep: #142c26;
+  --color-line: #a8b4a2;
+  --color-manual: #ffffff;
+  --color-calc: #f4f1e9;
+  --color-surface: #ffffff;
+  --color-porcelain: #ffffff;
+  --color-gold: #c6ac79;
+  --color-amber: #8a5a12;
+  --color-danger: #8d2f2f;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  min-height: 100%;
+  font-family: var(--font-plex), var(--font-arabic), "Segoe UI", sans-serif;
+}
+
+input,
+select,
+button,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-leaf);
+  outline-offset: 2px;
+}
