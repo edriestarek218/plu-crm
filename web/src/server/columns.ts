@@ -5,6 +5,7 @@ import { normalizePercentageInput } from "@/lib/percentage";
 import { RESERVED_FIELD_KEYS, RESERVED_SOURCE_HEADERS } from "@/lib/import-headers";
 import { presentOperationalColumns, type CatalogField } from "@/lib/invoice-columns";
 import { isOwner, type Session } from "./access";
+import { supportsCalculations } from "./datasets/capabilities";
 import { currentDb, withTenant } from "./tenant";
 import {
   datasets,
@@ -373,8 +374,8 @@ export async function createCalculatedField(
   },
 ) {
   if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
-  if (input.datasetKey === "customer" || input.datasetKey === "contact") {
-    return { ok: false as const, error: "Calculated columns are available for sales invoices. Customer calculations are not enabled." };
+  if (!supportsCalculations(input.datasetKey)) {
+    return { ok: false as const, error: "Calculated columns are not enabled for this dataset." };
   }
   const key = input.key.trim();
   if (!/^[a-z][a-z0-9_]*$/.test(key)) return { ok: false as const, error: "Column key must be a lowercase identifier." };

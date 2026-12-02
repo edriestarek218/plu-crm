@@ -21,7 +21,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         <label className="grid gap-1 text-sm">Search<input name="q" defaultValue={params.q ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
         <button className="self-end rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Apply</button>
       </form>
-      <p className="mt-3 text-sm"><a className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/template?dataset=contact">Empty contact template</a></p>
+      <p className="mt-3 flex flex-wrap gap-4 text-sm"><a className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/template?dataset=contact">Empty contact template</a>{hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/contacts/export">Export CSV</a> : null}{hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/contacts/export?format=xlsx">Export XLSX</a> : null}</p>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="text-start text-ink/55"><th className="px-2 py-2">Name</th><th className="px-2 py-2">Role</th><th className="px-2 py-2">Customer</th><th className="px-2 py-2">Primary</th><th className="px-2 py-2"></th></tr></thead>

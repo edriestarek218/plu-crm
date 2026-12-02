@@ -365,7 +365,7 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
   expect(ownerColumns.columns.some((column) => column.fieldKey === "probe_echo" && column.editable === false)).toBe(true);
   expect(ownerColumns.values[gpInvoice.id].probe_echo).toBe("42");
   expect(financeColumns.columns.some((column) => column.fieldKey === "probe_echo")).toBe(false);
-  expect(JSON.stringify(financeColumns.values)).not.toContain("42");
+  expect(Object.values(financeColumns.values).flatMap((row) => Object.values(row)).join("|")).not.toContain("42");
   const [echoField] = await db.select().from(fields).where(eq(fields.key, "probe_echo"));
   expect((await saveInvoiceFieldValues(owner, gpInvoice.id, [{ fieldId: echoField.id, raw: "99" }])).ok).toBe(false);
   const gp = await db.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, gpInvoice.id));

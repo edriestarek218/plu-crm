@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { hasGrant } from "@/server/access";
 import { getSession, isOwner } from "@/server/auth";
 import { customerMetrics } from "@/server/crm/customers";
+import { crmDashboard } from "@/server/crm/leads";
+import { taskCounts } from "@/server/crm/work";
 import { invoiceMetrics } from "@/server/invoices";
 
 export default async function DashboardPage() {
@@ -10,6 +12,8 @@ export default async function DashboardPage() {
   if (!session) redirect("/login");
   const metrics = await invoiceMetrics(session);
   const people = await customerMetrics(session);
+  const pipeline = await crmDashboard(session, 30);
+  const work = await taskCounts(session);
   const statusCount = (label: string) => metrics?.statuses.find((row) => row.label === label)?.count ?? 0;
 
   return (
@@ -31,6 +35,33 @@ export default async function DashboardPage() {
           </div>
           {people.customers === 0 ? <p className="mt-4 text-sm text-ink/75">No customers are stored for this organization.</p> : null}
           <Link href="/crm/customers" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">Open customers</Link>
+        </section>
+      ) : null}
+      {pipeline ? (
+        <section className="mt-8" aria-label="Leads">
+          <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Leads</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric label="Active leads" value={String(pipeline.active)} />
+            <Metric label="Assigned to you" value={String(pipeline.assigned)} />
+            <Metric label="Won" value={String(pipeline.won)} />
+            <Metric label="Lost" value={String(pipeline.lost)} />
+          </div>
+          <p className="mt-3 text-sm text-ink/70">Estimated open pipeline value {pipeline.estimatedValue}. This is not verified revenue. Won and lost counts use the last {pipeline.days} days.</p>
+          {pipeline.newCustomers !== null ? <p className="mt-1 text-sm text-ink/70">New customers in this period: {pipeline.newCustomers}.</p> : null}
+          <ul className="mt-3 grid gap-1 text-sm">{pipeline.stages.map((stage) => <li key={stage.name}>{stage.name}: {stage.n}</li>)}</ul>
+          {pipeline.active === 0 ? <p className="mt-3 text-sm text-ink/75">No open leads are stored.</p> : null}
+          <Link href="/crm/leads?status=open" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">Open leads</Link>
+        </section>
+      ) : null}
+      {work ? (
+        <section className="mt-8" aria-label="Tasks">
+          <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Tasks and follow-ups</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <Metric label="Open tasks" value={String(work.open)} />
+            <Metric label="Overdue tasks" value={String(work.overdue)} />
+            <Metric label="Upcoming follow-ups" value={String(work.upcoming)} />
+          </div>
+          <Link href="/crm/tasks?view=overdue" className="mt-4 inline-block text-sm text-leaf underline decoration-gold underline-offset-4">Open overdue tasks</Link>
         </section>
       ) : null}
       {metrics ? (

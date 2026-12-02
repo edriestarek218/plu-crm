@@ -2,7 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
-import { addExternalRef, addNote, archiveContact, archiveCustomer, createCustomer, saveContact, saveCustomerCustom, updateCustomer } from "@/server/crm/customers";
+import { addExternalRef, addNote, archiveContact, archiveCustomer, createCustomer, saveContact, saveContactCustom, saveCustomerCustom, updateCustomer } from "@/server/crm/customers";
+import { archiveLead, createLead, moveLeadStage, saveLeadCustom, updateLead } from "@/server/crm/leads";
+import { completeTask, createTask, recordFollowUp } from "@/server/crm/work";
+import { saveSavedView } from "@/server/crm/views";
 
 async function requireUser() {
   const session = await getSession();
@@ -98,4 +101,131 @@ export async function saveCustomAction(formData: FormData) {
   const result = await saveCustomerCustom(session, id, fieldId, String(formData.get("value") ?? ""));
   if (!result.ok) redirect(`/crm/customers/${id}?error=${encodeURIComponent(result.error)}`);
   redirect(`/crm/customers/${id}?saved=1`);
+}
+
+export async function saveContactCustomAction(formData: FormData) {
+  const session = await requireUser();
+  const customerId = String(formData.get("customerId") ?? "");
+  const result = await saveContactCustom(session, String(formData.get("contactId") ?? ""), String(formData.get("fieldId") ?? ""), String(formData.get("value") ?? ""));
+  if (!result.ok) redirect(`/crm/customers/${customerId}?tab=contacts&error=${encodeURIComponent(result.error)}`);
+  redirect(`/crm/customers/${customerId}?tab=contacts&saved=1`);
+}
+
+function leadInput(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    customerId: String(formData.get("customerId") ?? ""),
+    newCustomerName: String(formData.get("newCustomerName") ?? ""),
+    newCustomerEmail: String(formData.get("newCustomerEmail") ?? ""),
+    newCustomerPhone: String(formData.get("newCustomerPhone") ?? ""),
+    departmentId: String(formData.get("departmentId") ?? ""),
+    assignedEmployeeId: String(formData.get("assignedEmployeeId") ?? ""),
+    pipelineId: String(formData.get("pipelineId") ?? ""),
+    source: String(formData.get("source") ?? ""),
+    priority: String(formData.get("priority") ?? "normal"),
+    estimatedValue: String(formData.get("estimatedValue") ?? ""),
+    currency: String(formData.get("currency") ?? ""),
+    expectedClose: String(formData.get("expectedClose") ?? ""),
+    nextFollowUp: String(formData.get("nextFollowUp") ?? ""),
+    tags: String(formData.get("tags") ?? ""),
+    importedLeadId: String(formData.get("importedLeadId") ?? ""),
+  };
+}
+
+export async function createLeadAction(formData: FormData) {
+  const session = await requireUser();
+  const result = await createLead(session, leadInput(formData));
+  if (!result.ok) redirect(`/crm/leads/new?error=${encodeURIComponent(result.error)}`);
+  redirect(`/crm/leads/${result.id}`);
+}
+
+export async function updateLeadAction(formData: FormData) {
+  const session = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const result = await updateLead(session, id, leadInput(formData));
+  if (!result.ok) redirect(`/crm/leads/${id}?error=${encodeURIComponent(result.error)}`);
+  redirect(`/crm/leads/${id}?saved=1`);
+}
+
+export async function moveLeadStageAction(formData: FormData) {
+  const session = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const result = await moveLeadStage(session, id, String(formData.get("stageId") ?? ""), String(formData.get("reason") ?? ""));
+  const returnTo = String(formData.get("return") ?? "");
+  const back = returnTo || `/crm/leads/${id}`;
+  if (!result.ok) redirect(withQuery(back, "error", result.error));
+  redirect(withQuery(back, "moved", "1"));
+}
+
+export async function archiveLeadAction(formData: FormData) {
+  const session = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const result = await archiveLead(session, id);
+  if (!result.ok) redirect(`/crm/leads/${id}?error=${encodeURIComponent(result.error)}`);
+  redirect("/crm/leads?archived=yes");
+}
+
+export async function createTaskAction(formData: FormData) {
+  const session = await requireUser();
+  const result = await createTask(session, {
+    title: String(formData.get("title") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    customerId: String(formData.get("customerId") ?? ""),
+    leadId: String(formData.get("leadId") ?? ""),
+    assignedEmployeeId: String(formData.get("assignedEmployeeId") ?? ""),
+    dueOn: String(formData.get("dueOn") ?? ""),
+    priority: String(formData.get("priority") ?? "normal"),
+  });
+  const back = String(formData.get("return") ?? "/crm/tasks");
+  if (!result.ok) redirect(withQuery(back, "error", result.error));
+  redirect(back);
+}
+
+export async function completeTaskAction(formData: FormData) {
+  const session = await requireUser();
+  const result = await completeTask(session, String(formData.get("id") ?? ""));
+  if (!result.ok) redirect(`/crm/tasks?error=${encodeURIComponent(result.error)}`);
+  redirect("/crm/tasks?view=done");
+}
+
+export async function recordFollowUpAction(formData: FormData) {
+  const session = await requireUser();
+  const leadId = String(formData.get("leadId") ?? "");
+  const result = await recordFollowUp(session, {
+    leadId,
+    customerId: String(formData.get("customerId") ?? ""),
+    scheduledOn: String(formData.get("scheduledOn") ?? ""),
+    method: String(formData.get("method") ?? ""),
+    outcome: String(formData.get("outcome") ?? ""),
+    body: String(formData.get("body") ?? ""),
+    nextOn: String(formData.get("nextOn") ?? ""),
+  });
+  const back = leadId ? `/crm/leads/${leadId}?tab=followups` : "/crm/follow-ups";
+  if (!result.ok) redirect(withQuery(back, "error", result.error));
+  redirect(back);
+}
+
+function withQuery(path: string, key: string, value: string) {
+  return `${path}${path.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(value)}`;
+}
+
+export async function saveLeadCustomAction(formData: FormData) {
+  const session = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const result = await saveLeadCustom(session, id, String(formData.get("fieldId") ?? ""), String(formData.get("value") ?? ""));
+  if (!result.ok) redirect(withQuery(`/crm/leads/${id}`, "error", result.error));
+  redirect(`/crm/leads/${id}?saved=1`);
+}
+
+export async function saveViewAction(formData: FormData) {
+  const session = await requireUser();
+  const datasetKey = String(formData.get("datasetKey") ?? "lead");
+  await saveSavedView(session, {
+    datasetKey,
+    viewMode: String(formData.get("viewMode") ?? "list"),
+    filters: { q: String(formData.get("q") ?? ""), status: String(formData.get("status") ?? "") },
+    columnKeys: String(formData.get("columnKeys") ?? "").split(",").map((key) => key.trim()).filter(Boolean),
+  });
+  redirect(datasetKey === "lead" ? "/crm/leads?saved=1" : "/crm/customers?saved=1");
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { confirmImportAction, stageImportAction } from "@/app/exchange-actions";
+import { cancelImportAction, confirmImportAction, stageImportAction } from "@/app/exchange-actions";
 import { getSession } from "@/server/auth";
 import { canExchange, exchangeJobDetail, listExchangeProfiles } from "@/server/exchange/service";
 
@@ -16,7 +16,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
     <main className="mx-auto max-w-5xl">
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Data exchange</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">Import center</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">Choose a mapping profile, upload the file, and confirm only after the preview has no rejected rows. A blank cell keeps the stored value. (clear) removes it. Zero is a real number.</p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">Choose a mapping profile, upload the file, and confirm only after the preview has no rejected rows. A blank cell keeps the stored value. (clear) removes it. Zero is a real number. An unused preview expires after 24 hours. Cancel discards it immediately and writes nothing.</p>
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       <form action={stageImportAction} className="mt-6 grid max-w-xl gap-3 rounded-lg border border-line bg-porcelain p-5">
         <label className="grid gap-1 text-sm">Dataset
@@ -24,6 +24,9 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
             <option value="sales_invoice">Sales invoices</option>
             <option value="customer">Customers</option>
             <option value="contact">Contacts</option>
+            <option value="lead">Leads</option>
+            <option value="task">Tasks</option>
+            <option value="follow_up">Follow-ups</option>
           </select>
         </label>
         <label className="grid gap-1 text-sm">Mapping profile
@@ -65,10 +68,16 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
             </table>
           </div>
           <p className="mt-3 text-sm"><a className="text-leaf underline decoration-gold underline-offset-4" href={`/exchange/jobs/${detail.job.id}/errors`}>Download the validation report</a></p>
-          <form action={confirmImportAction} className="mt-4">
-            <input type="hidden" name="jobId" value={detail.job.id} />
-            <button className="rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Confirm import</button>
-          </form>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <form action={confirmImportAction}>
+              <input type="hidden" name="jobId" value={detail.job.id} />
+              <button className="rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Confirm import</button>
+            </form>
+            <form action={cancelImportAction}>
+              <input type="hidden" name="jobId" value={detail.job.id} />
+              <button className="rounded border border-line px-4 py-2 text-sm" type="submit">Cancel preview</button>
+            </form>
+          </div>
         </section>
       ) : null}
     </main>

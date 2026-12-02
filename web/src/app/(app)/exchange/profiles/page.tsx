@@ -8,13 +8,13 @@ export default async function ProfilesPage({ searchParams }: { searchParams: Pro
   if (!session) redirect("/login");
   if (!canExchange(session, "import")) redirect("/denied");
   const params = await searchParams;
-  const dataset = params.dataset === "customer" || params.dataset === "contact" ? params.dataset : "sales_invoice";
+  const dataset = ["customer", "contact", "lead", "task", "follow_up"].includes(params.dataset ?? "") ? params.dataset! : "sales_invoice";
   const [profiles, choices] = await Promise.all([listExchangeProfiles(session), importFieldChoices(session, dataset)]);
   return (
     <main className="mx-auto max-w-5xl">
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Data exchange</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">Mapping profiles</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">A profile remembers source column names. Renaming a column label in PLU does not change the field key this profile uses. Identity is department and invoice number.</p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">A profile remembers source column names. Renaming a column label in PLU does not change the field key this profile uses. Invoice identity is department and invoice number. Other datasets use the identity chosen below.</p>
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       {params.saved ? <p className="mt-4 text-sm text-leaf-deep">Profile saved.</p> : null}
       <ul className="mt-6 grid gap-2 text-sm">
@@ -27,6 +27,9 @@ export default async function ProfilesPage({ searchParams }: { searchParams: Pro
             <option value="sales_invoice">Sales invoices</option>
             <option value="customer">Customers</option>
             <option value="contact">Contacts</option>
+            <option value="lead">Leads</option>
+            <option value="task">Tasks</option>
+            <option value="follow_up">Follow-ups</option>
           </select>
         </label>
         <button className="rounded border border-line px-3 py-2" type="submit">Show fields</button>
@@ -40,6 +43,8 @@ export default async function ProfilesPage({ searchParams }: { searchParams: Pro
               {dataset === "customer" ? <option value="external_source,external_id">External source and ID</option> : null}
               {dataset === "contact" ? <option value="customer_id,email">Customer and email</option> : null}
               {dataset === "contact" ? <option value="customer_id,phone">Customer and phone</option> : null}
+              {dataset === "lead" ? <option value="imported_lead_id">Imported lead ID</option> : null}
+              {dataset === "lead" ? <option value="business_number">Lead ID</option> : null}
             </select>
           </label>
         ) : null}

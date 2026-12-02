@@ -1,7 +1,9 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type { Session } from "../access";
 import { saveConfigurableValue } from "../columns";
-import { contacts, customerActivities, customerExternalRefs, customers, datasets, fields } from "../db/schema";
+import { contacts, customerActivities, customerExternalRefs, customers, datasets, fields, leads } from "../db/schema";
+import { createLead } from "./leads";
+import { createTask, recordFollowUp } from "./work";
 import type { SourceCell } from "../exchange/parse";
 import { convertCell } from "../exchange/service";
 import { currentDb } from "../tenant";
@@ -67,7 +69,7 @@ export async function prepareCrmRows(profile: Profile, mappings: Mapping[], tabl
 }
 
 function virtualField(key: string) {
-  if (["id", "external_source", "external_id", "customer_id"].includes(key)) return { key, dataType: "text", required: false, options: [] as string[], validation: {} };
+  if (["id", "external_source", "external_id", "customer_id", "lead_id", "business_number", "imported_lead_id"].includes(key)) return { key, dataType: "text", required: false, options: [] as string[], validation: {} };
   return null;
 }
 
@@ -79,7 +81,9 @@ async function fieldsFor(datasetKey: string) {
 
 async function matchRecords(profile: Profile, values: Record<string, string | null>) {
   if (profile.datasetKey === "contact") return matchContacts(profile.identityFields, values);
-  return matchCustomers(profile.identityFields, values);
+  if (profile.datasetKey === "lead") return matchLeads(profile.identityFields, values);
+  if (profile.datasetKey === "customer") return matchCustomers(profile.identityFields, values);
+  return [];
 }
 
 async function matchCustomers(identity: string[], values: Record<string, string | null>) {
@@ -121,9 +125,16 @@ function sameRecord(datasetKey: string, current: Record<string, unknown>, values
 
 async function duplicateWarning(datasetKey: string, values: Record<string, string | null>) {
   if (datasetKey !== "customer") {
+    if ((datasetKey === "lead" || datasetKey === "task" || datasetKey === "follow_up") && !values.customer_id && !values.lead_id) {
+      return "The row needs a customer or a lead identifier.";
+    }
     if (values.customer_id) {
       const [customer] = await currentDb().select({ id: customers.id }).from(customers).where(eq(customers.id, values.customer_id)).limit(1);
       if (!customer) return "The customer identifier does not match a customer.";
+    }
+    if (values.lead_id) {
+      const [lead] = await currentDb().select({ id: leads.id }).from(leads).where(eq(leads.id, values.lead_id)).limit(1);
+      if (!lead) return "The lead identifier does not match a lead.";
     }
     return "";
   }
@@ -141,7 +152,60 @@ async function duplicateWarning(datasetKey: string, values: Record<string, strin
 }
 
 export async function writeCrmRow(session: Session, datasetKey: string, values: Record<string, string | null>, action: string) {
-  return datasetKey === "contact" ? writeContact(session, values, action) : writeCustomer(session, values, action);
+  if (datasetKey === "contact") return writeContact(session, values, action);
+  if (datasetKey === "lead") return writeLead(session, values, action);
+  if (datasetKey === "task") return writeTask(session, values);
+  if (datasetKey === "follow_up") return writeFollowUp(session, values);
+  return writeCustomer(session, values, action);
+}
+
+async function matchLeads(identity: string[], values: Record<string, string | null>) {
+  if (identity.includes("id") && values.id) return currentDb().select().from(leads).where(eq(leads.id, values.id));
+  if (identity.includes("business_number") && values.business_number) return currentDb().select().from(leads).where(eq(leads.businessNumber, values.business_number));
+  if (identity.includes("imported_lead_id") && values.imported_lead_id) return currentDb().select().from(leads).where(eq(leads.importedLeadId, values.imported_lead_id));
+  return [];
+}
+
+async function writeLead(session: Session, values: Record<string, string | null>, action: string) {
+  if (action === "update") {
+    const matches = await matchLeads(["id", "business_number", "imported_lead_id"].filter((key) => values[key]), values);
+    const row = matches[0];
+    if (!row) throw new Error("The lead was not found.");
+    await currentDb().update(leads).set({
+      ...(values.title ? { title: values.title } : {}),
+      ...(values.source !== undefined ? { source: values.source ?? "" } : {}),
+      updatedAt: new Date(),
+    }).where(eq(leads.id, row.id));
+    return row.id;
+  }
+  const created = await createLead(session, {
+    title: values.title ?? "",
+    customerId: values.customer_id ?? "",
+    source: values.source ?? "",
+    estimatedValue: values.estimated_value ?? "",
+    importedLeadId: values.imported_lead_id ?? "",
+  });
+  if (!created.ok) throw new Error(created.error);
+  return created.id;
+}
+
+async function writeTask(session: Session, values: Record<string, string | null>) {
+  const created = await createTask(session, { title: values.title ?? "", customerId: values.customer_id ?? "", leadId: values.lead_id ?? "", dueOn: values.due_on ?? "" });
+  if (!created.ok) throw new Error(created.error);
+  return created.id;
+}
+
+async function writeFollowUp(session: Session, values: Record<string, string | null>) {
+  const created = await recordFollowUp(session, {
+    leadId: values.lead_id ?? "",
+    customerId: values.customer_id ?? "",
+    scheduledOn: values.scheduled_on ?? values.date ?? "",
+    method: values.method ?? "",
+    outcome: values.outcome ?? "",
+    body: values.body ?? values.notes ?? "",
+  });
+  if (!created.ok) throw new Error(created.error);
+  return created.id;
 }
 
 async function writeCustomer(session: Session, values: Record<string, string | null>, action: string) {

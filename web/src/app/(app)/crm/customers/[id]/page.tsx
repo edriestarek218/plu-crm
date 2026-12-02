@@ -1,14 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { addNoteAction, addReferenceAction, archiveCustomerAction, saveContactAction, saveCustomAction, updateCustomerAction } from "@/app/crm-actions";
+import { addNoteAction, addReferenceAction, archiveCustomerAction, saveContactAction, saveContactCustomAction, saveCustomAction, updateCustomerAction } from "@/app/crm-actions";
 import { CustomerForm } from "@/components/customer-form";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
 import { customerChoices, getCustomer } from "@/server/crm/customers";
+import { documentsForCustomer } from "@/server/crm/documents";
+import { leadsForCustomer } from "@/server/crm/leads";
+import { followUpsForCustomer, tasksForCustomer } from "@/server/crm/work";
 
 const TABS = [
   ["overview", "Overview"],
   ["contacts", "Contacts"],
+  ["leads", "Leads"],
+  ["tasks", "Tasks"],
+  ["followups", "Follow-ups"],
   ["notes", "Notes"],
   ["activity", "Activity"],
   ["references", "External references"],
@@ -19,7 +25,14 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
   if (!session) redirect("/login");
   const { id } = await params;
   const query = await searchParams;
-  const [detail, choices] = await Promise.all([getCustomer(session, id), customerChoices(session)]);
+  const [detail, choices, relatedLeads, relatedTasks, relatedFollowUps, documents] = await Promise.all([
+    getCustomer(session, id),
+    customerChoices(session),
+    leadsForCustomer(session, id),
+    tasksForCustomer(session, id),
+    followUpsForCustomer(session, id),
+    documentsForCustomer(session, id),
+  ]);
   if (!detail) redirect("/denied");
   const tab = TABS.some(([key]) => key === query.tab) ? query.tab : "overview";
   const { customer } = detail;
@@ -65,6 +78,16 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
                 <h2 className="font-medium">{contact.name} {contact.isPrimary ? <span className="text-xs uppercase tracking-wide text-gold">Primary</span> : null}</h2>
                 <p className="mt-1 text-sm text-ink/70">{contact.jobTitle}</p>
                 <p className="mt-1 text-sm">{contact.email} {contact.phone}</p>
+                {(detail.contactCustom.find((item) => item.id === contact.id)?.fields ?? []).map((item) => (
+                  <form key={item.field.id} action={saveContactCustomAction} className="mt-3 grid gap-2 sm:grid-cols-[10rem_1fr_auto]">
+                    <input type="hidden" name="customerId" value={customer.id} />
+                    <input type="hidden" name="contactId" value={contact.id} />
+                    <input type="hidden" name="fieldId" value={item.field.id} />
+                    <label className="text-sm" htmlFor={`${contact.id}-${item.field.id}`}>{item.field.label}</label>
+                    <input id={`${contact.id}-${item.field.id}`} name="value" defaultValue={item.value} className="rounded border border-line bg-white px-3 py-2 text-sm" />
+                    {hasGrant(session, "crm.contacts", "write") ? <button className="rounded bg-leaf px-3 py-2 text-sm text-white" type="submit">Save</button> : null}
+                  </form>
+                ))}
               </article>
             ))}
             {detail.contacts.filter((contact) => !contact.archivedAt).length === 0 ? <p className="text-sm text-ink/60">No contacts yet.</p> : null}
@@ -80,6 +103,25 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
               </form>
             ) : null}
           </div>
+        ) : null}
+        {tab === "leads" ? (
+          <ul className="grid gap-2 text-sm">
+            {relatedLeads.map(({ lead, stageName }) => <li key={lead.id}><Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/leads/${lead.id}`}>{lead.businessNumber} · {lead.title}</Link> <span className="text-ink/60">{stageName}</span></li>)}
+            {relatedLeads.length === 0 ? <li className="text-ink/60">No leads for this customer.</li> : null}
+            {hasGrant(session, "crm.leads", "write") ? <li><Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/leads/new?customer=${customer.id}`}>Create a lead</Link></li> : null}
+          </ul>
+        ) : null}
+        {tab === "tasks" ? (
+          <ul className="grid gap-2 text-sm">
+            {relatedTasks.map((task) => <li key={task.id}>{task.title} · {task.status}{task.dueOn ? ` · ${task.dueOn}` : ""}</li>)}
+            {relatedTasks.length === 0 ? <li className="text-ink/60">No tasks for this customer.</li> : null}
+          </ul>
+        ) : null}
+        {tab === "followups" ? (
+          <ol className="grid gap-3 text-sm">
+            {relatedFollowUps.map((item) => <li key={item.id} className="border-s-2 border-gold ps-3">{item.scheduledOn} · {item.method} · {item.body}</li>)}
+            {relatedFollowUps.length === 0 ? <li className="text-ink/60">No follow-ups yet. A new follow-up is added. It does not replace an earlier one.</li> : null}
+          </ol>
         ) : null}
         {tab === "notes" ? (
           <div className="grid gap-4">
@@ -112,6 +154,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
           <div className="grid gap-4">
             <ul className="grid gap-2 text-sm">
               {detail.refs.map((ref) => <li key={ref.id} className="rounded border border-line bg-porcelain px-3 py-2">{ref.sourceLabel} · {ref.entityType} · {ref.externalId}</li>)}
+              {documents.map((ref) => <li key={ref.id} className="rounded border border-line bg-porcelain px-3 py-2">{ref.sourceLabel} · {ref.documentType} · {ref.externalId}{ref.importedValue ? ` · ${ref.importedValue}` : ""}</li>)}
               {detail.refs.length === 0 ? <li className="text-ink/60">No external references.</li> : null}
             </ul>
             {hasGrant(session, "crm.customers", "write") ? (
@@ -128,7 +171,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
       <section className="mt-10">
         <h2 className="text-sm font-medium uppercase tracking-[0.12em] text-ink/55">Not available yet</h2>
         <ul className="mt-3 grid gap-1 text-sm text-ink/60 sm:grid-cols-2">
-          {["Leads", "External orders", "Invoices for this customer", "Tickets", "Conversations", "Tasks and follow-ups"].map((item) => <li key={item}>{item}</li>)}
+          {["Tickets", "Conversations", "Messages", "Unified inbox"].map((item) => <li key={item}>{item} — Phase 05</li>)}
         </ul>
       </section>
     </main>

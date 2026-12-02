@@ -169,6 +169,13 @@ function crumbsFor(pathname: string, links: ShellLink[]) {
       { href: "/studio/equations", label: "Equations" },
     ];
   }
+  if (pathname.startsWith("/crm/leads/")) {
+    return [
+      { href: "/", label: "Dashboard" },
+      { href: "/crm/leads", label: "Leads" },
+      { href: pathname, label: "Lead" },
+    ];
+  }
   if (pathname.startsWith("/crm/customers/")) {
     return [
       { href: "/", label: "Dashboard" },
@@ -177,9 +184,10 @@ function crumbsFor(pathname: string, links: ShellLink[]) {
     ];
   }
   if (pathname.startsWith("/crm")) {
+    const label = pathname.includes("follow-ups") ? "Follow-ups" : pathname.includes("tasks") ? "Tasks" : pathname.includes("pipeline") ? "Pipeline" : pathname.includes("leads") ? "Leads" : pathname.includes("contacts") ? "Contacts" : "Customers";
     return [
       { href: "/", label: "Dashboard" },
-      { href: pathname, label: pathname.includes("contacts") ? "Contacts" : "Customers" },
+      { href: pathname, label },
     ];
   }
   if (pathname.startsWith("/exchange")) {

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
-import { confirmExchangeImport, saveExchangeProfile, stageExchangeImport } from "@/server/exchange/service";
+import { cancelExchangePreview, confirmExchangeImport, saveExchangeProfile, stageExchangeImport } from "@/server/exchange/service";
 
 async function requireUser() {
   const session = await getSession();
@@ -19,7 +19,7 @@ export async function saveProfileAction(formData: FormData) {
     name: String(formData.get("name") ?? ""),
     sourceLabel: String(formData.get("sourceLabel") ?? ""),
     fileFormat: formData.get("fileFormat") === "csv" ? "csv" : "xlsx",
-    datasetKey: ["customer", "contact", "sales_invoice"].includes(String(formData.get("datasetKey") ?? "")) ? String(formData.get("datasetKey")) : "sales_invoice",
+    datasetKey: ["customer", "contact", "lead", "task", "follow_up", "sales_invoice"].includes(String(formData.get("datasetKey") ?? "")) ? String(formData.get("datasetKey")) : "sales_invoice",
     headerRow: Number(formData.get("headerRow") ?? 1),
     worksheet: String(formData.get("worksheet") ?? ""),
     identityFields: String(formData.get("datasetKey") ?? "sales_invoice") === "sales_invoice"
@@ -40,6 +40,14 @@ export async function stageImportAction(formData: FormData) {
   const result = await stageExchangeImport(session, String(formData.get("profileId") ?? ""), file.name, Buffer.from(await file.arrayBuffer()));
   if (!result.ok) redirect(`/exchange/import?error=${encodeURIComponent(result.error)}`);
   redirect(`/exchange/import?job=${result.jobId}`);
+}
+
+export async function cancelImportAction(formData: FormData) {
+  const session = await requireUser();
+  const jobId = String(formData.get("jobId") ?? "");
+  const result = await cancelExchangePreview(session, jobId);
+  if (!result.ok) redirect(`/exchange/import?job=${jobId}&error=${encodeURIComponent(result.error)}`);
+  redirect("/exchange/import?cancelled=1");
 }
 
 export async function confirmImportAction(formData: FormData) {

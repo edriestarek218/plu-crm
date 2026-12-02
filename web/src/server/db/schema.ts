@@ -10,6 +10,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  foreignKey,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -45,6 +46,7 @@ export const organizations = pgTable("organizations", {
   key: text("key").notNull().unique(),
   name: text("name").notNull(),
   synthetic: boolean("synthetic").notNull().default(true),
+  reportingTimezone: text("reporting_timezone").notNull().default("UTC"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -574,6 +576,7 @@ export const customers = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    uniqueIndex("customers_id_org").on(table.id, table.organizationId),
     index("customers_org_name").on(table.organizationId, table.displayName),
     index("customers_org_email").on(table.organizationId, table.emailNormalized),
     index("customers_org_phone").on(table.organizationId, table.phoneNormalized),
@@ -601,7 +604,10 @@ export const contacts = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("contacts_org_customer").on(table.organizationId, table.customerId)],
+  (table) => [
+    uniqueIndex("contacts_id_org").on(table.id, table.organizationId),
+    index("contacts_org_customer").on(table.organizationId, table.customerId),
+  ],
 );
 
 export const customerExternalRefs = pgTable(
@@ -630,6 +636,9 @@ export const customerActivities = pgTable(
       .notNull()
       .references(() => customers.id),
     contactId: uuid("contact_id"),
+    leadId: uuid("lead_id"),
+    taskId: uuid("task_id"),
+    followUpId: uuid("follow_up_id"),
     kind: text("kind").notNull(),
     eventType: text("event_type").notNull(),
     body: text("body").notNull().default(""),
@@ -639,6 +648,207 @@ export const customerActivities = pgTable(
   },
   (table) => [index("customer_activities_customer").on(table.organizationId, table.customerId, table.createdAt)],
 );
+
+export const pipelines = pgTable(
+  "pipelines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    nameAr: text("name_ar").notNull().default(""),
+    departmentId: uuid("department_id").references(() => departments.id),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("pipelines_org_key").on(table.organizationId, table.key),
+    uniqueIndex("pipelines_id_org").on(table.id, table.organizationId),
+  ],
+);
+
+export const pipelineStages = pgTable(
+  "pipeline_stages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    pipelineId: uuid("pipeline_id").notNull().references(() => pipelines.id),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    nameAr: text("name_ar").notNull().default(""),
+    sortOrder: integer("sort_order").notNull().default(0),
+    kind: text("kind").notNull().default("open"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("pipeline_stages_pipeline_key").on(table.pipelineId, table.key),
+    uniqueIndex("pipeline_stages_id_org").on(table.id, table.organizationId),
+    index("pipeline_stages_org").on(table.organizationId, table.pipelineId, table.sortOrder),
+  ],
+);
+
+export const leads = pgTable(
+  "leads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    businessNumber: text("business_number").notNull(),
+    importedLeadId: text("imported_lead_id"),
+    customerId: uuid("customer_id").notNull(),
+    contactId: uuid("contact_id"),
+    departmentId: uuid("department_id").references(() => departments.id),
+    assignedEmployeeId: uuid("assigned_employee_id").references(() => employees.id),
+    pipelineId: uuid("pipeline_id").notNull(),
+    stageId: uuid("stage_id").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    source: text("source").notNull().default(""),
+    status: text("status").notNull().default("open"),
+    priority: text("priority").notNull().default("normal"),
+    estimatedValue: numeric("estimated_value", { precision: 18, scale: 4 }),
+    currency: text("currency").notNull().default(""),
+    expectedClose: date("expected_close"),
+    nextFollowUp: date("next_follow_up"),
+    lostReason: text("lost_reason").notNull().default(""),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("leads_org_business").on(table.organizationId, table.businessNumber),
+    uniqueIndex("leads_id_org").on(table.id, table.organizationId),
+    index("leads_org_stage").on(table.organizationId, table.stageId),
+    index("leads_org_assigned").on(table.organizationId, table.assignedEmployeeId),
+    index("leads_org_department").on(table.organizationId, table.departmentId),
+    index("leads_org_customer").on(table.organizationId, table.customerId),
+    index("leads_org_status").on(table.organizationId, table.status),
+    index("leads_imported").on(table.organizationId, table.importedLeadId),
+    foreignKey({ columns: [table.customerId, table.organizationId], foreignColumns: [customers.id, customers.organizationId], name: "leads_customer_org_fk" }),
+    foreignKey({ columns: [table.pipelineId, table.organizationId], foreignColumns: [pipelines.id, pipelines.organizationId], name: "leads_pipeline_org_fk" }),
+    foreignKey({ columns: [table.stageId, table.organizationId], foreignColumns: [pipelineStages.id, pipelineStages.organizationId], name: "leads_stage_org_fk" }),
+  ],
+);
+
+export const leadStageEvents = pgTable(
+  "lead_stage_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    leadId: uuid("lead_id").notNull().references(() => leads.id),
+    fromStageId: uuid("from_stage_id").references(() => pipelineStages.id),
+    toStageId: uuid("to_stage_id").notNull().references(() => pipelineStages.id),
+    reason: text("reason").notNull().default(""),
+    actorId: uuid("actor_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("lead_stage_events_lead").on(table.organizationId, table.leadId, table.createdAt)],
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    customerId: uuid("customer_id"),
+    leadId: uuid("lead_id"),
+    assignedEmployeeId: uuid("assigned_employee_id").references(() => employees.id),
+    dueOn: date("due_on"),
+    priority: text("priority").notNull().default("normal"),
+    status: text("status").notNull().default("open"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    notes: text("notes").notNull().default(""),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tasks_org_assigned").on(table.organizationId, table.assignedEmployeeId, table.dueOn),
+    index("tasks_org_customer").on(table.organizationId, table.customerId),
+    index("tasks_org_lead").on(table.organizationId, table.leadId),
+    index("tasks_org_status").on(table.organizationId, table.status, table.dueOn),
+    foreignKey({ columns: [table.customerId, table.organizationId], foreignColumns: [customers.id, customers.organizationId], name: "tasks_customer_org_fk" }),
+    foreignKey({ columns: [table.leadId, table.organizationId], foreignColumns: [leads.id, leads.organizationId], name: "tasks_lead_org_fk" }),
+  ],
+);
+
+export const followUps = pgTable(
+  "follow_ups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    leadId: uuid("lead_id"),
+    customerId: uuid("customer_id"),
+    employeeId: uuid("employee_id").references(() => employees.id),
+    scheduledOn: date("scheduled_on").notNull(),
+    method: text("method").notNull().default(""),
+    outcome: text("outcome").notNull().default(""),
+    body: text("body").notNull().default(""),
+    nextOn: date("next_on"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("follow_ups_org_lead").on(table.organizationId, table.leadId, table.createdAt),
+    index("follow_ups_org_customer").on(table.organizationId, table.customerId),
+    index("follow_ups_org_schedule").on(table.organizationId, table.scheduledOn),
+    foreignKey({ columns: [table.customerId, table.organizationId], foreignColumns: [customers.id, customers.organizationId], name: "follow_ups_customer_org_fk" }),
+    foreignKey({ columns: [table.leadId, table.organizationId], foreignColumns: [leads.id, leads.organizationId], name: "follow_ups_lead_org_fk" }),
+  ],
+);
+
+export const documentReferences = pgTable(
+  "document_references",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    customerId: uuid("customer_id"),
+    leadId: uuid("lead_id"),
+    invoiceId: uuid("invoice_id"),
+    sourceLabel: text("source_label").notNull(),
+    documentType: text("document_type").notNull(),
+    externalId: text("external_id").notNull(),
+    departmentId: uuid("department_id").references(() => departments.id),
+    referenceDate: date("reference_date"),
+    importedValue: numeric("imported_value", { precision: 18, scale: 4 }),
+    provenance: text("provenance").notNull().default(""),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("document_references_source").on(table.organizationId, table.sourceLabel, table.documentType, table.externalId),
+    index("document_references_customer").on(table.organizationId, table.customerId),
+    index("document_references_lead").on(table.organizationId, table.leadId),
+    foreignKey({ columns: [table.customerId, table.organizationId], foreignColumns: [customers.id, customers.organizationId], name: "document_references_customer_org_fk" }),
+    foreignKey({ columns: [table.leadId, table.organizationId], foreignColumns: [leads.id, leads.organizationId], name: "document_references_lead_org_fk" }),
+  ],
+);
+
+export const savedViews = pgTable(
+  "saved_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    datasetKey: text("dataset_key").notNull(),
+    name: text("name").notNull(),
+    filters: jsonb("filters").$type<Record<string, string>>().notNull().default({}),
+    columnKeys: jsonb("column_keys").$type<string[]>().notNull().default([]),
+    viewMode: text("view_mode").notNull().default("list"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("saved_views_user").on(table.organizationId, table.userId, table.datasetKey, table.name)],
+);
+
+export const leadCounters = pgTable("lead_counters", {
+  organizationId: uuid("organization_id").primaryKey().references(() => organizations.id),
+  nextValue: integer("next_value").notNull().default(1),
+});
 
 export const auditEvents = pgTable("audit_events", {
   id: uuid("id").primaryKey().defaultRandom(),

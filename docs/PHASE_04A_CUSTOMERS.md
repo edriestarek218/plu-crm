@@ -2,6 +2,8 @@
 
 Date: 2026-12-02.
 
+This file records Phase 04A as it was accepted. The completed relationship model, including leads, is in `PHASE_04_COMPLETE_CRM.md`.
+
 Phase 03 stays the accepted Data Exchange baseline. This phase adds the customer and contact core inside the same application. Leads, the sales pipeline, inbox, tickets, WhatsApp, AI agents, ERP connectors, and new financial equations are not in this phase.
 
 ## Contact model

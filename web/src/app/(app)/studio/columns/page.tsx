@@ -371,7 +371,7 @@ export default async function ColumnsPage({
 
           <section className="rounded-lg border border-line bg-porcelain p-4">
             <h2 className="font-medium">Define a dataset</h2>
-            <p className="mt-1 text-sm text-ink/70">A dataset definition has no operational page until a later phase adds one.</p>
+            <p className="mt-1 text-sm text-ink/70">Customers, contacts, leads, tasks, and follow-ups already have operational pages. A new dataset key stays in configuration until a page is registered for it.</p>
             <form action={createDatasetAction} className="mt-3 grid gap-3 text-sm md:grid-cols-3">
               <label className="grid gap-1">
                 Key
@@ -396,7 +396,7 @@ export default async function ColumnsPage({
       <section className="mt-6 rounded-lg border border-line bg-porcelain p-4">
         <h2 className="font-medium">Operational grid preview</h2>
         {dataset?.key !== "sales_invoice" ? (
-          <p className="mt-2 text-sm text-ink/70">This dataset is configuration only. It has no operational page and no rows are invented for it.</p>
+          <p className="mt-2 text-sm text-ink/70">{["customer", "contact", "lead", "task", "follow_up"].includes(dataset?.key ?? "") ? "This dataset is edited on its CRM page. The invoice grid is the only preview stored here." : "This dataset is configuration only. It has no operational page and no rows are invented for it."}</p>
         ) : previewRows.length === 0 ? (
           <p className="mt-3 rounded-md border border-dashed border-line px-4 py-8 text-sm text-ink/70">No invoice rows are stored for this organization. The count is zero.</p>
         ) : (

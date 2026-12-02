@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import Decimal from "decimal.js";
 import { isOwner, type Session } from "./access";
+import { supportsCalculations } from "./datasets/capabilities";
 import { createCalculatedField } from "./columns";
 import { currentDb, withTenant } from "./tenant";
 import {
@@ -281,8 +282,8 @@ export async function createDraftEquation(
   },
 ) {
   if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
-  if (input.datasetKey === "customer" || input.datasetKey === "contact") {
-    return { ok: false as const, error: "Calculated columns are available for sales invoices. Customer calculations are not enabled." };
+  if (!supportsCalculations(input.datasetKey)) {
+    return { ok: false as const, error: "Calculated columns are not enabled for this dataset." };
   }
   const key = input.key.trim();
   if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(key)) return { ok: false as const, error: "Use an equation identifier such as EQ-NOTE-001." };

@@ -53,13 +53,19 @@ async function actorEmployee(session: Session) {
   return employee ?? null;
 }
 
+export async function customerVisibility(session: Session) {
+  return scope(session);
+}
+
 async function scope(session: Session) {
   if (seesAllCustomers(session)) return undefined;
   const employee = await actorEmployee(session);
   if (!employee) return sql`false`;
-  return employee.departmentId
-    ? or(eq(customers.assignedEmployeeId, employee.id), eq(customers.departmentId, employee.departmentId))
-    : eq(customers.assignedEmployeeId, employee.id);
+  const departmentWide = hasGrant(session, "crm.customers", "department") || hasGrant(session, "crm.customers", "write");
+  if (departmentWide && employee.departmentId) {
+    return or(eq(customers.assignedEmployeeId, employee.id), eq(customers.departmentId, employee.departmentId));
+  }
+  return eq(customers.assignedEmployeeId, employee.id);
 }
 
 async function recordActivity(session: Session, customerId: string, eventType: string, body = "", contactId?: string) {
@@ -209,13 +215,15 @@ export async function getCustomer(session: Session, id: string) {
       currentDb().select().from(customerExternalRefs).where(eq(customerExternalRefs.customerId, id)).orderBy(asc(customerExternalRefs.sourceLabel)),
       customFields(session, "customer", id),
     ]);
-    return { customer, contacts: related, notes, activity, refs, custom };
+    const contactCustom = [];
+    for (const contact of related) contactCustom.push({ id: contact.id, fields: await customFields(session, "contact", contact.id) });
+    return { customer, contacts: related, notes, activity, refs, custom, contactCustom };
   });
 }
 
-const SYSTEM_KEYS = new Set(["display_name", "kind", "status", "email", "phone", "preferred_language", "acquisition_source", "tags", "customer_id", "name", "job_title", "is_primary"]);
+const SYSTEM_KEYS = new Set(["display_name", "kind", "status", "email", "phone", "preferred_language", "acquisition_source", "tags", "customer_id", "name", "job_title", "is_primary", "business_number", "title", "imported_lead_id", "source", "priority", "estimated_value", "due_on", "lead_id", "scheduled_on", "method", "outcome", "body"]);
 
-async function customFields(session: Session, datasetKey: string, recordId: string) {
+export async function customFields(session: Session, datasetKey: string, recordId: string) {
   const [dataset] = await currentDb().select().from(datasets).where(eq(datasets.key, datasetKey)).limit(1);
   if (!dataset) return [];
   const catalog = (await currentDb().select().from(fields).where(and(eq(fields.datasetId, dataset.id), eq(fields.archived, false)))).filter((field) => !SYSTEM_KEYS.has(field.key) && field.sourceKind !== "calculated");
@@ -382,5 +390,17 @@ export async function saveCustomerCustom(session: Session, customerId: string, f
     const [customer] = await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), visible)).limit(1);
     if (!customer) return { ok: false as const, error: "Forbidden" };
     return saveConfigurableValue(session, fieldId, customerId, value, { skipRecalc: true });
+  });
+}
+
+export async function saveContactCustom(session: Session, contactId: string, fieldId: string, value: string) {
+  if (!hasGrant(session, "crm.contacts", "write")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, async () => {
+    const [contact] = await currentDb().select().from(contacts).where(eq(contacts.id, contactId)).limit(1);
+    if (!contact) return { ok: false as const, error: "Forbidden" };
+    const visible = await scope(session);
+    const [customer] = await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.id, contact.customerId), visible)).limit(1);
+    if (!customer) return { ok: false as const, error: "Forbidden" };
+    return saveConfigurableValue(session, fieldId, contactId, value, { skipRecalc: true });
   });
 }

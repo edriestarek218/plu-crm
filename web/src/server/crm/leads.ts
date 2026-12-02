@@ -1,0 +1,433 @@
+import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { hasGrant, type Session } from "../access";
+import { saveConfigurableValue } from "../columns";
+import { createCustomer, customFields, customerVisibility, getCustomer } from "./customers";
+import {
+  customerActivities,
+  customers,
+  departments,
+  employees,
+  organizations,
+  leadCounters,
+  leadStageEvents,
+  leads,
+  pipelineStages,
+  pipelines,
+} from "../db/schema";
+import { currentDb, withTenant } from "../tenant";
+import { normalizeEmail, normalizePhone, splitTags } from "./identity";
+
+const PAGE_SIZE = 25;
+
+export type LeadInput = {
+  title: string;
+  description?: string;
+  customerId?: string;
+  newCustomerName?: string;
+  newCustomerEmail?: string;
+  newCustomerPhone?: string;
+  contactId?: string;
+  departmentId?: string;
+  assignedEmployeeId?: string;
+  pipelineId?: string;
+  source?: string;
+  priority?: string;
+  estimatedValue?: string;
+  currency?: string;
+  expectedClose?: string;
+  nextFollowUp?: string;
+  tags?: string;
+  importedLeadId?: string;
+};
+
+async function actorEmployee(session: Session) {
+  const [employee] = await currentDb().select().from(employees).where(eq(employees.userId, session.userId)).limit(1);
+  return employee ?? null;
+}
+
+export async function leadVisible(session: Session) {
+  return leadScope(session);
+}
+
+async function leadScope(session: Session) {
+  if (hasGrant(session, "crm.leads", "tenant")) return undefined;
+  const employee = await actorEmployee(session);
+  if (!employee) return sql`false`;
+  if (hasGrant(session, "crm.leads", "department") && employee.departmentId) {
+    return or(eq(leads.assignedEmployeeId, employee.id), eq(leads.departmentId, employee.departmentId));
+  }
+  return eq(leads.assignedEmployeeId, employee.id);
+}
+
+function canReadLeads(session: Session) {
+  return Boolean(session.organizationId) && hasGrant(session, "crm.leads", "read");
+}
+
+async function nextBusinessNumber(organizationId: string) {
+  await currentDb().insert(leadCounters).values({ organizationId, nextValue: 1 }).onConflictDoUpdate({
+    target: leadCounters.organizationId,
+    set: { nextValue: sql`${leadCounters.nextValue} + 1` },
+  });
+  const [row] = await currentDb().select().from(leadCounters).where(eq(leadCounters.organizationId, organizationId)).limit(1);
+  return `LD-${String(row?.nextValue ?? 1).padStart(5, "0")}`;
+}
+
+async function defaultPipeline(departmentId?: string | null) {
+  if (departmentId) {
+    const [match] = await currentDb().select().from(pipelines).where(and(eq(pipelines.departmentId, departmentId), isNull(pipelines.archivedAt))).limit(1);
+    if (match) return match;
+  }
+  const [fallback] = await currentDb().select().from(pipelines).where(and(eq(pipelines.key, "default"), isNull(pipelines.archivedAt))).limit(1);
+  return fallback ?? null;
+}
+
+async function firstOpenStage(pipelineId: string) {
+  const [stage] = await currentDb()
+    .select()
+    .from(pipelineStages)
+    .where(and(eq(pipelineStages.pipelineId, pipelineId), eq(pipelineStages.kind, "open"), isNull(pipelineStages.archivedAt)))
+    .orderBy(asc(pipelineStages.sortOrder))
+    .limit(1);
+  return stage ?? null;
+}
+
+async function resolveCustomer(session: Session, input: LeadInput) {
+  if (input.customerId) {
+    const allowed = await getCustomer(session, input.customerId);
+    if (!allowed || allowed.customer.archivedAt) return { ok: false as const, error: "Choose a customer you can access." };
+    return { ok: true as const, id: allowed.customer.id };
+  }
+  const name = input.newCustomerName?.trim() ?? "";
+  if (!name) return { ok: false as const, error: "Choose a customer or enter a new customer name." };
+  const email = input.newCustomerEmail ? normalizeEmail(input.newCustomerEmail) : "";
+  const phone = input.newCustomerPhone ? normalizePhone(input.newCustomerPhone) : "";
+  const matches = email || phone
+    ? await currentDb().select({ id: customers.id }).from(customers).where(and(
+      isNull(customers.archivedAt),
+      or(email ? eq(customers.emailNormalized, email) : undefined, phone ? eq(customers.phoneNormalized, phone) : undefined),
+    ))
+    : [];
+  if (matches.length > 1) return { ok: false as const, error: "More than one customer matches that email or phone. Choose the customer explicitly." };
+  if (matches.length === 1) return { ok: true as const, id: matches[0].id };
+  const created = await createCustomer(session, { displayName: name, email: input.newCustomerEmail, phone: input.newCustomerPhone });
+  if (!created.ok) return created;
+  return { ok: true as const, id: created.id };
+}
+
+export async function createLead(session: Session, input: LeadInput) {
+  if (!session.organizationId || !hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
+  const title = input.title.trim();
+  if (!title) return { ok: false as const, error: "Enter a lead title." };
+  return withTenant(session, async () => {
+    const customer = await resolveCustomer(session, input);
+    if (!customer.ok) return customer;
+    const pipeline = input.pipelineId
+      ? (await currentDb().select().from(pipelines).where(eq(pipelines.id, input.pipelineId)).limit(1))[0]
+      : await defaultPipeline(input.departmentId);
+    if (!pipeline) return { ok: false as const, error: "No pipeline is configured." };
+    const stage = await firstOpenStage(pipeline.id);
+    if (!stage) return { ok: false as const, error: "The pipeline has no open stage." };
+    const businessNumber = await nextBusinessNumber(session.organizationId!);
+    const [created] = await currentDb().insert(leads).values({
+      businessNumber,
+      importedLeadId: input.importedLeadId?.trim() || null,
+      customerId: customer.id,
+      contactId: input.contactId || null,
+      departmentId: input.departmentId || pipeline.departmentId || null,
+      assignedEmployeeId: input.assignedEmployeeId || null,
+      pipelineId: pipeline.id,
+      stageId: stage.id,
+      title,
+      description: input.description?.trim() ?? "",
+      source: input.source?.trim() ?? "",
+      priority: input.priority === "high" || input.priority === "low" ? input.priority : "normal",
+      estimatedValue: input.estimatedValue?.trim() ? input.estimatedValue.trim() : null,
+      currency: input.currency?.trim() ?? "",
+      expectedClose: input.expectedClose || null,
+      nextFollowUp: input.nextFollowUp || null,
+      tags: splitTags(input.tags),
+      createdBy: session.userId,
+    }).returning();
+    await currentDb().insert(leadStageEvents).values({ leadId: created.id, toStageId: stage.id, actorId: session.userId, reason: "Created" });
+    await currentDb().insert(customerActivities).values({
+      customerId: customer.id,
+      leadId: created.id,
+      kind: "system",
+      eventType: "lead.created",
+      body: `${created.businessNumber} ${title}`,
+      actorId: session.userId,
+    });
+    return { ok: true as const, id: created.id, businessNumber: created.businessNumber };
+  });
+}
+
+export async function updateLead(session: Session, id: string, input: LeadInput) {
+  if (!hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
+  if (!input.title.trim()) return { ok: false as const, error: "Enter a lead title." };
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    const [existing] = await currentDb().select().from(leads).where(and(eq(leads.id, id), visible)).limit(1);
+    if (!existing) return { ok: false as const, error: "Forbidden" };
+    const assigneeChanged = (input.assignedEmployeeId || null) !== existing.assignedEmployeeId;
+    if (assigneeChanged && !hasGrant(session, "crm.leads", "assign") && !hasGrant(session, "crm.leads", "write")) {
+      return { ok: false as const, error: "Forbidden" };
+    }
+    await currentDb().update(leads).set({
+      title: input.title.trim(),
+      description: input.description?.trim() ?? "",
+      contactId: input.contactId || null,
+      departmentId: input.departmentId || null,
+      assignedEmployeeId: input.assignedEmployeeId || null,
+      source: input.source?.trim() ?? "",
+      priority: input.priority === "high" || input.priority === "low" ? input.priority : "normal",
+      estimatedValue: input.estimatedValue?.trim() ? input.estimatedValue.trim() : null,
+      currency: input.currency?.trim() ?? "",
+      expectedClose: input.expectedClose || null,
+      nextFollowUp: input.nextFollowUp || null,
+      tags: splitTags(input.tags),
+      updatedAt: new Date(),
+    }).where(eq(leads.id, id));
+    await currentDb().insert(customerActivities).values({
+      customerId: existing.customerId,
+      leadId: id,
+      kind: "system",
+      eventType: assigneeChanged ? "lead.assigned" : "lead.updated",
+      body: input.title.trim(),
+      actorId: session.userId,
+    });
+    return { ok: true as const };
+  });
+}
+
+export async function moveLeadStage(session: Session, id: string, stageId: string, reason = "") {
+  if (!hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    const [lead] = await currentDb().select().from(leads).where(and(eq(leads.id, id), visible, isNull(leads.archivedAt))).limit(1);
+    if (!lead) return { ok: false as const, error: "Forbidden" };
+    const [stage] = await currentDb().select().from(pipelineStages).where(and(eq(pipelineStages.id, stageId), eq(pipelineStages.pipelineId, lead.pipelineId), isNull(pipelineStages.archivedAt))).limit(1);
+    if (!stage) return { ok: false as const, error: "That stage is not in this pipeline." };
+    if (stage.kind === "lost" && !reason.trim()) return { ok: false as const, error: "A lost lead needs a reason." };
+    if (stage.id === lead.stageId) return { ok: true as const };
+    const status = stage.kind === "won" ? "won" : stage.kind === "lost" ? "lost" : "open";
+    await currentDb().update(leads).set({
+      stageId: stage.id,
+      status,
+      lostReason: stage.kind === "lost" ? reason.trim() : lead.lostReason,
+      updatedAt: new Date(),
+    }).where(eq(leads.id, id));
+    await currentDb().insert(leadStageEvents).values({ leadId: id, fromStageId: lead.stageId, toStageId: stage.id, reason: reason.trim(), actorId: session.userId });
+    await currentDb().insert(customerActivities).values({
+      customerId: lead.customerId,
+      leadId: id,
+      kind: "system",
+      eventType: "lead.stage",
+      body: stage.name,
+      actorId: session.userId,
+    });
+    return { ok: true as const };
+  });
+}
+
+export async function archiveLead(session: Session, id: string) {
+  if (!hasGrant(session, "crm.leads", "archive")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    const [lead] = await currentDb().update(leads).set({ archivedAt: new Date(), updatedAt: new Date() }).where(and(eq(leads.id, id), visible, isNull(leads.archivedAt))).returning();
+    if (!lead) return { ok: false as const, error: "Forbidden" };
+    await currentDb().insert(customerActivities).values({ customerId: lead.customerId, leadId: id, kind: "system", eventType: "lead.archived", body: lead.businessNumber, actorId: session.userId });
+    return { ok: true as const };
+  });
+}
+
+export async function listLeads(session: Session, query: { q?: string; pipeline?: string; stage?: string; assigned?: string; department?: string; status?: string; archived?: string; page?: number }) {
+  if (!canReadLeads(session)) return null;
+  return withTenant(session, async () => {
+    const page = Math.max(1, query.page ?? 1);
+    const visible = await leadScope(session);
+    const filters = [query.archived === "yes" ? sql`${leads.archivedAt} is not null` : isNull(leads.archivedAt)];
+    if (visible) filters.push(visible);
+    if (query.pipeline) filters.push(eq(leads.pipelineId, query.pipeline));
+    if (query.stage) filters.push(eq(leads.stageId, query.stage));
+    if (query.assigned) filters.push(eq(leads.assignedEmployeeId, query.assigned));
+    if (query.department) filters.push(eq(leads.departmentId, query.department));
+    if (query.status === "open" || query.status === "won" || query.status === "lost") filters.push(eq(leads.status, query.status));
+    const term = query.q?.trim();
+    if (term) {
+      const pattern = `%${term}%`;
+      filters.push(or(ilike(leads.title, pattern), ilike(leads.businessNumber, pattern), ilike(leads.importedLeadId, pattern))!);
+    }
+    const where = and(...filters);
+    const [count] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(where);
+    const rows = await currentDb().select({
+      lead: leads,
+      customerName: customers.displayName,
+      stageName: pipelineStages.name,
+      stageKind: pipelineStages.kind,
+    }).from(leads)
+      .innerJoin(customers, eq(customers.id, leads.customerId))
+      .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
+      .where(where)
+      .orderBy(desc(leads.updatedAt))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE);
+    return { rows, page, total: count?.n ?? 0, pageCount: Math.max(1, Math.ceil((count?.n ?? 0) / PAGE_SIZE)) };
+  });
+}
+
+export async function getLead(session: Session, id: string) {
+  if (!canReadLeads(session)) return null;
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    const [row] = await currentDb().select({
+      lead: leads,
+      customerName: customers.displayName,
+      stageName: pipelineStages.name,
+      stageKind: pipelineStages.kind,
+      pipelineName: pipelines.name,
+    }).from(leads)
+      .innerJoin(customers, eq(customers.id, leads.customerId))
+      .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
+      .innerJoin(pipelines, eq(pipelines.id, leads.pipelineId))
+      .where(and(eq(leads.id, id), visible))
+      .limit(1);
+    if (!row) return null;
+    const [history, activity, stages] = await Promise.all([
+      currentDb().select().from(leadStageEvents).where(eq(leadStageEvents.leadId, id)).orderBy(desc(leadStageEvents.createdAt)),
+      hasGrant(session, "crm.activity", "read")
+        ? currentDb().select().from(customerActivities).where(and(eq(customerActivities.leadId, id), eq(customerActivities.kind, "system"))).orderBy(desc(customerActivities.createdAt))
+        : Promise.resolve([]),
+      currentDb().select().from(pipelineStages).where(and(eq(pipelineStages.pipelineId, row.lead.pipelineId), isNull(pipelineStages.archivedAt))).orderBy(asc(pipelineStages.sortOrder)),
+    ]);
+    const today = await reportingDate();
+    const custom = await customFields(session, "lead", id);
+    const nextAction = row.lead.archivedAt
+      ? ""
+      : row.lead.nextFollowUp && row.lead.nextFollowUp < today
+        ? "The next follow-up date is overdue."
+        : row.lead.status === "open" && !row.lead.assignedEmployeeId
+          ? "This lead is not assigned."
+          : "";
+    return { ...row, history, activity, stages, nextAction, custom };
+  });
+}
+
+export async function saveLeadCustom(session: Session, leadId: string, fieldId: string, value: string) {
+  if (!hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    const [lead] = await currentDb().select({ id: leads.id }).from(leads).where(and(eq(leads.id, leadId), visible)).limit(1);
+    if (!lead) return { ok: false as const, error: "Forbidden" };
+    return saveConfigurableValue(session, fieldId, leadId, value, { skipRecalc: true });
+  });
+}
+
+export async function pipelineBoard(session: Session, pipelineId: string, query: { q?: string; assigned?: string; department?: string; from?: string; to?: string }) {
+  if (!canReadLeads(session) || !hasGrant(session, "crm.pipeline", "read")) return null;
+  return withTenant(session, async () => {
+    const [pipeline] = await currentDb().select().from(pipelines).where(eq(pipelines.id, pipelineId)).limit(1);
+    if (!pipeline) return null;
+    const stages = await currentDb().select().from(pipelineStages).where(and(eq(pipelineStages.pipelineId, pipelineId), isNull(pipelineStages.archivedAt))).orderBy(asc(pipelineStages.sortOrder));
+    const visible = await leadScope(session);
+    const filters = [eq(leads.pipelineId, pipelineId), isNull(leads.archivedAt)];
+    if (visible) filters.push(visible);
+    if (query.assigned) filters.push(eq(leads.assignedEmployeeId, query.assigned));
+    if (query.department) filters.push(eq(leads.departmentId, query.department));
+    if (query.q?.trim()) filters.push(ilike(leads.title, `%${query.q.trim()}%`));
+    if (query.from) filters.push(sql`${leads.expectedClose} >= ${query.from}::date`);
+    if (query.to) filters.push(sql`${leads.expectedClose} <= ${query.to}::date`);
+    const rows = await currentDb().select({ lead: leads, customerName: customers.displayName }).from(leads).innerJoin(customers, eq(customers.id, leads.customerId)).where(and(...filters)).orderBy(desc(leads.updatedAt)).limit(300);
+    const counts = await currentDb().select({
+      stageId: leads.stageId,
+      n: sql<number>`count(*)::int`,
+      value: sql<string>`coalesce(sum(${leads.estimatedValue}), 0)::text`,
+    }).from(leads).where(and(...filters)).groupBy(leads.stageId);
+    return { pipeline, stages, rows, counts };
+  });
+}
+
+export async function listPipelines(session: Session) {
+  if (!session.organizationId || !hasGrant(session, "crm.pipeline", "read")) return [];
+  return withTenant(session, () => currentDb().select().from(pipelines).where(isNull(pipelines.archivedAt)).orderBy(asc(pipelines.name)));
+}
+
+export async function leadsForCustomer(session: Session, customerId: string) {
+  if (!canReadLeads(session)) return [];
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    return currentDb().select({ lead: leads, stageName: pipelineStages.name }).from(leads)
+      .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
+      .where(and(eq(leads.customerId, customerId), isNull(leads.archivedAt), visible))
+      .orderBy(desc(leads.updatedAt));
+  });
+}
+
+export async function crmDashboard(session: Session, days = 30) {
+  if (!canReadLeads(session) && !hasGrant(session, "crm.tasks", "read")) return null;
+  return withTenant(session, async () => {
+    const today = await reportingDate();
+    const visible = canReadLeads(session) ? await leadScope(session) : sql`false`;
+    const filters = [isNull(leads.archivedAt)];
+    if (visible) filters.push(visible);
+    const where = and(...filters);
+    const [totals] = await currentDb().select({
+      active: sql<number>`count(*) filter (where ${leads.status} = 'open')::int`,
+      won: sql<number>`count(*) filter (where ${leads.status} = 'won' and ${leads.updatedAt} >= now() - (${days} || ' days')::interval)::int`,
+      lost: sql<number>`count(*) filter (where ${leads.status} = 'lost' and ${leads.updatedAt} >= now() - (${days} || ' days')::interval)::int`,
+      value: sql<string>`coalesce(sum(${leads.estimatedValue}) filter (where ${leads.status} = 'open'), 0)::text`,
+    }).from(leads).where(where);
+    const stages = await currentDb().select({
+      name: pipelineStages.name,
+      n: sql<number>`count(*)::int`,
+    }).from(leads).innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId)).where(and(where, eq(leads.status, "open"))).groupBy(pipelineStages.name, pipelineStages.sortOrder).orderBy(asc(pipelineStages.sortOrder));
+    const employee = await actorEmployee(session);
+    const assigned = employee
+      ? (await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(and(where, eq(leads.assignedEmployeeId, employee.id), eq(leads.status, "open"))))[0]?.n ?? 0
+      : 0;
+    const [people] = await currentDb().select({
+      created: sql<number>`count(*) filter (where ${customers.createdAt} >= now() - (${days} || ' days')::interval)::int`,
+    }).from(customers).where(isNull(customers.archivedAt));
+    return {
+      today,
+      days,
+      active: totals?.active ?? 0,
+      won: totals?.won ?? 0,
+      lost: totals?.lost ?? 0,
+      estimatedValue: totals?.value ?? "0",
+      stages,
+      assigned,
+      newCustomers: hasGrant(session, "crm.customers", "tenant") ? people?.created ?? 0 : null,
+    };
+  });
+}
+
+export async function reportingDate() {
+  const [org] = await currentDb().select({ tz: organizations.reportingTimezone }).from(organizations).where(sql`${organizations.id} = app_current_org()`).limit(1);
+  const zone = org?.tz || "UTC";
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  }
+}
+
+export async function leadChoices(session: Session) {
+  if (!canReadLeads(session)) return { employees: [], departments: [], customers: [], pipelines: [], leads: [] };
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    const buyersVisible = await customerVisibility(session);
+    const [people, teams, buyers, boards, recent] = await Promise.all([
+      currentDb().select().from(employees).orderBy(asc(employees.displayName)),
+      currentDb().select().from(departments).orderBy(asc(departments.name)),
+      currentDb().select({ id: customers.id, displayName: customers.displayName }).from(customers).where(and(isNull(customers.archivedAt), buyersVisible)).orderBy(asc(customers.displayName)).limit(200),
+      currentDb().select().from(pipelines).where(isNull(pipelines.archivedAt)).orderBy(asc(pipelines.name)),
+      currentDb().select({ id: leads.id, title: leads.title, businessNumber: leads.businessNumber }).from(leads).where(and(isNull(leads.archivedAt), visible)).orderBy(desc(leads.updatedAt)).limit(100),
+    ]);
+    return { employees: people, departments: teams, customers: buyers, pipelines: boards, leads: recent };
+  });
+}
+
+export async function findLeadByImportedId(importedLeadId: string) {
+  if (!importedLeadId) return [];
+  return currentDb().select().from(leads).where(and(eq(leads.importedLeadId, importedLeadId), isNull(leads.archivedAt)));
+}

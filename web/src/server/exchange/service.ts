@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { csvCell } from "@/lib/format";
 import { HEADER_TO_FIELD } from "@/lib/import-headers";
 import { displayFieldText } from "@/lib/field-display";
 import { percentageFromExcelValue, percentagePointsToExcelFraction } from "@/lib/percentage";
 import { hasGrant, type Session } from "../access";
+import { datasetCapabilities, importableDatasetKeys } from "../datasets/capabilities";
 import { saveConfigurableValue, validateFieldValue, loadOperationalInvoiceColumns } from "../columns";
 import { currentDb, withTenant } from "../tenant";
 import {
@@ -72,7 +73,7 @@ export async function saveExchangeProfile(
   if (!mappings.length) return { ok: false as const, error: "Map at least one source column." };
   return withTenant(session, async () => {
     const catalog = await importableFields(input.datasetKey);
-    const virtual = new Set(["id", "external_source", "external_id", "customer_id"]);
+    const virtual = new Set(["id", "external_source", "external_id", "customer_id", "lead_id", "business_number", "imported_lead_id"]);
     for (const mapping of mappings) {
       const field = catalog.find((item) => item.key === mapping.fieldKey);
       if (!field && !virtual.has(mapping.fieldKey)) return { ok: false as const, error: `Column ${mapping.fieldKey} cannot be imported.` };
@@ -119,9 +120,17 @@ export async function stageExchangeImport(session: Session, profileId: string, f
   return withTenant(session, async () => {
     const loaded = await loadProfile(profileId);
     if (!loaded) return { ok: false as const, error: "Mapping profile was not found." };
-    if (loaded.profile.datasetKey === "customer" && !hasGrant(session, "crm.customers", "write")) return { ok: false as const, error: "Forbidden" };
-    if (loaded.profile.datasetKey === "contact" && !hasGrant(session, "crm.contacts", "write")) return { ok: false as const, error: "Forbidden" };
-    if (!["sales_invoice", "customer", "contact"].includes(loaded.profile.datasetKey)) return { ok: false as const, error: "That dataset is not available for import." };
+    const datasetKey = loaded.profile.datasetKey;
+    const writeGrant = datasetKey === "customer" || datasetKey === "contact" ? ["crm.customers", "crm.contacts"] : datasetKey === "lead" ? ["crm.leads"] : datasetKey === "task" ? ["crm.tasks"] : datasetKey === "follow_up" ? ["crm.followups"] : [];
+    if (datasetKey === "customer" && !hasGrant(session, "crm.customers", "write")) return { ok: false as const, error: "Forbidden" };
+    if (datasetKey === "contact" && !hasGrant(session, "crm.contacts", "write")) return { ok: false as const, error: "Forbidden" };
+    if (datasetKey === "lead" && !hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
+    if (datasetKey === "task" && !hasGrant(session, "crm.tasks", "write")) return { ok: false as const, error: "Forbidden" };
+    if (datasetKey === "follow_up" && !hasGrant(session, "crm.followups", "write")) return { ok: false as const, error: "Forbidden" };
+    if (!importableDatasetKeys().includes(datasetKey) || !datasetCapabilities(datasetKey).import) return { ok: false as const, error: "That dataset is not available for import." };
+    void writeGrant;
+    await currentDb().delete(exchangeJobRows).where(sql`job_id in (select id from exchange_jobs where status = 'preview' and created_at < now() - interval '24 hours')`);
+    await currentDb().delete(exchangeJobs).where(sql`status = 'preview' and created_at < now() - interval '24 hours'`);
     const table = await readSourceTable(buffer, loaded.profile.fileFormat === "csv" ? "csv" : "xlsx", loaded.profile.worksheet, loaded.profile.headerRow);
     if (table.error) return { ok: false as const, error: table.error };
     const prepared = loaded.profile.datasetKey === "sales_invoice"
@@ -157,12 +166,27 @@ export async function stageExchangeImport(session: Session, profileId: string, f
   });
 }
 
+export async function cancelExchangePreview(session: Session, jobId: string) {
+  if (!canExchange(session, "import")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, async () => {
+    const [job] = await currentDb().update(exchangeJobs).set({ status: "cancelled" }).where(and(eq(exchangeJobs.id, jobId), eq(exchangeJobs.status, "preview"))).returning();
+    if (!job) return { ok: false as const, error: "That preview is no longer open." };
+    await currentDb().delete(exchangeJobRows).where(eq(exchangeJobRows.jobId, jobId));
+    return { ok: true as const };
+  });
+}
+
 export async function confirmExchangeImport(session: Session, jobId: string) {
   if (!canExchange(session, "import")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [claimed] = await currentDb().update(exchangeJobs).set({ status: "committing" }).where(and(eq(exchangeJobs.id, jobId), eq(exchangeJobs.status, "preview"))).returning();
     if (!claimed) return { ok: false as const, error: "This import is not waiting for confirmation." };
-    if ((claimed.datasetKey === "customer" && !hasGrant(session, "crm.customers", "write")) || (claimed.datasetKey === "contact" && !hasGrant(session, "crm.contacts", "write"))) {
+    const denied = (claimed.datasetKey === "customer" && !hasGrant(session, "crm.customers", "write"))
+      || (claimed.datasetKey === "contact" && !hasGrant(session, "crm.contacts", "write"))
+      || (claimed.datasetKey === "lead" && !hasGrant(session, "crm.leads", "write"))
+      || (claimed.datasetKey === "task" && !hasGrant(session, "crm.tasks", "write"))
+      || (claimed.datasetKey === "follow_up" && !hasGrant(session, "crm.followups", "write"));
+    if (denied) {
       await currentDb().update(exchangeJobs).set({ status: "preview" }).where(eq(exchangeJobs.id, jobId));
       return { ok: false as const, error: "Forbidden" };
     }
@@ -463,9 +487,9 @@ function ledgerText(row: { invoice: Record<string, unknown>; duplicateCount: unk
   return value === null || value === undefined ? "" : String(value);
 }
 
-async function workbookBuffer(headers: string[], columns: { dataType: string }[], lines: (string | null)[][]) {
+export async function workbookBuffer(headers: string[], columns: { dataType: string }[], lines: (string | null)[][], sheetName = "Export") {
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("Sales invoices");
+  const sheet = workbook.addWorksheet(sheetName.slice(0, 31));
   sheet.addRow(headers);
   lines.forEach((line) => {
     const row = sheet.addRow(line.map((value, index) => {
@@ -483,6 +507,9 @@ async function workbookBuffer(headers: string[], columns: { dataType: string }[]
 export async function templateCsv(datasetKey = "sales_invoice") {
   if (datasetKey === "customer") return "Display name,Kind,Email,Phone,Preferred language,Acquisition source,Tags,External source,External ID";
   if (datasetKey === "contact") return "Customer ID,Name,Role,Email,Phone,Primary";
+  if (datasetKey === "lead") return "Imported lead ID,Title,Customer ID,Source,Estimated value";
+  if (datasetKey === "task") return "Title,Customer ID,Lead ID,Due,Priority";
+  if (datasetKey === "follow_up") return "Lead ID,Customer ID,Date,Method,Outcome,Notes";
   return ["Department", ...Object.keys(HEADER_TO_FIELD)].join(",");
 }
 

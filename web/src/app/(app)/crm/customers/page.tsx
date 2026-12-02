@@ -47,6 +47,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <div className="mt-4 flex flex-wrap gap-4 text-sm">
         {hasGrant(session, "crm.customers", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/new">Create customer</Link> : null}
         {hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/export">Export CSV</a> : null}
+        {hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/export?format=xlsx">Export XLSX</a> : null}
         {hasGrant(session, "import", "commit") && hasGrant(session, "crm.customers", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/import">Import</Link> : null}
         <a className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/template?dataset=customer">Empty template</a>
       </div>
