@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { formatDecimal } from "@/lib/format";
 import { percentagePointsToExcelFraction } from "@/lib/percentage";
-import { hasGrant } from "@/server/access";
+import { hasGrant, omitConfidentialFinanceColumns } from "@/server/access";
 import { canSeeFinance, getSession } from "@/server/auth";
 import { loadOperationalInvoiceColumns } from "@/server/columns";
 import { listInvoices } from "@/server/invoices";
@@ -20,17 +20,18 @@ export async function GET() {
     if (chunk.rows.length < first.pageSize) break;
   }
   const operational = await loadOperationalInvoiceColumns(session, rows.map((row) => row.invoice.id));
+  const columns = omitConfidentialFinanceColumns(session, operational.columns);
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Sales invoices");
-  sheet.addRow(operational.columns.map((column) => column.label));
+  sheet.addRow(columns.map((column) => column.label));
   for (const row of rows) {
     const line = sheet.addRow(
-      operational.columns.map((column) => {
+      columns.map((column) => {
         if (column.storage === "value") return operational.values[row.invoice.id]?.[column.fieldKey] ?? "";
         return ledgerExport(row, column.key, column.numeric);
       }),
     );
-    operational.columns.forEach((column, index) => {
+    columns.forEach((column, index) => {
       if (column.dataType !== "percentage" || column.storage !== "value") return;
       const points = operational.values[row.invoice.id]?.[column.fieldKey] ?? "";
       const cell = line.getCell(index + 1);

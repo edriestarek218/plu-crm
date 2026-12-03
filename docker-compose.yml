@@ -1,0 +1,51 @@
+name: plu
+
+services:
+  db:
+    image: postgres:16
+    container_name: plu-postgres
+    environment:
+      POSTGRES_USER: plu
+      POSTGRES_PASSWORD: plu-dev-password
+      POSTGRES_DB: plu
+    ports:
+      - "5433:5432"
+    volumes:
+      - plu-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plu -d plu"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build:
+      context: ./web
+      target: migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
+    restart: "no"
+
+  web:
+    build:
+      context: ./web
+      target: runner
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
+      AUTH_SECRET: dev-only-plu-auth-secret-change-me
+      AUTH_COOKIE_SECURE: "false"
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+    ports:
+      - "3200:3000"
+
+volumes:
+  plu-pgdata:
+    external: true
+    name: plu-pgdata

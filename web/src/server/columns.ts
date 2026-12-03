@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import Decimal from "decimal.js";
 import { editableFieldText } from "@/lib/field-display";
 import { normalizePercentageInput } from "@/lib/percentage";
@@ -582,7 +582,7 @@ export async function saveConfigurableValue(
   fieldId: string,
   recordId: string,
   raw: string | null,
-  options: { viaImport?: boolean; skipRecalc?: boolean } = {},
+  options: { viaImport?: boolean; skipRecalc?: boolean; expectedVersion?: number } = {},
 ) {
   if (!session.organizationId) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
@@ -605,8 +605,12 @@ export async function saveConfigurableValue(
         .from(fieldValues)
         .where(and(eq(fieldValues.fieldId, field.id), eq(fieldValues.recordId, recordId)))
         .limit(1);
-      if (existing) await currentDb().update(fieldValues).set(assignment).where(eq(fieldValues.id, existing.id));
-      else await currentDb().insert(fieldValues).values({ fieldId: field.id, recordId, ...assignment });
+      if (existing) {
+        if (!options.viaImport && (options.expectedVersion === undefined || options.expectedVersion !== existing.recordVersion)) {
+          return { ok: false as const, conflict: true, error: "Someone else saved this field. Reload it, keep your notes, and apply the change again." };
+        }
+        await currentDb().update(fieldValues).set({ ...assignment, recordVersion: sql`${fieldValues.recordVersion} + 1` }).where(and(eq(fieldValues.id, existing.id), eq(fieldValues.recordVersion, options.viaImport ? existing.recordVersion : options.expectedVersion!)));
+      } else await currentDb().insert(fieldValues).values({ fieldId: field.id, recordId, ...assignment });
     }
     if (!options.viaImport && !options.skipRecalc) await recalculateDependents(field.datasetId, [field.key], recordId);
     return { ok: true as const };
@@ -769,7 +773,7 @@ function rawStored(row: typeof fieldValues.$inferSelect) {
 }
 
 export async function loadOperationalInvoiceColumns(session: Session, recordIds: string[], options?: { arabic?: boolean }) {
-  const empty = { columns: [] as ReturnType<typeof presentOperationalColumns>, values: {} as Record<string, Record<string, string>> };
+  const empty = { columns: [] as ReturnType<typeof presentOperationalColumns>, values: {} as Record<string, Record<string, string>>, versions: {} as Record<string, Record<string, number>> };
   if (!session.organizationId) return empty;
   return withTenant(session, async () => {
     const [dataset] = await currentDb().select().from(datasets).where(eq(datasets.key, "sales_invoice")).limit(1);
@@ -798,7 +802,11 @@ export async function loadOperationalInvoiceColumns(session: Session, recordIds:
     const columns = await withoutConfidentialOutputs(presentOperationalColumns(catalog, session.roles, options), catalog, session.roles);
     const valueIds = columns.filter((column) => column.storage === "value").map((column) => column.id);
     const values: Record<string, Record<string, string>> = {};
-    for (const id of recordIds) values[id] = {};
+    const versions: Record<string, Record<string, number>> = {};
+    for (const id of recordIds) {
+      values[id] = {};
+      versions[id] = {};
+    }
     if (valueIds.length && recordIds.length) {
       const stored = await currentDb()
         .select()
@@ -808,13 +816,14 @@ export async function loadOperationalInvoiceColumns(session: Session, recordIds:
         const column = columns.find((item) => item.id === row.fieldId);
         if (!column || !values[row.recordId]) continue;
         values[row.recordId][column.fieldKey] = editableFieldText(column.dataType, rawStored(row));
+        versions[row.recordId][row.fieldId] = row.recordVersion;
       }
     }
-    return { columns, values };
+    return { columns, values, versions };
   });
 }
 
-export async function saveInvoiceFieldValues(session: Session, invoiceId: string, entries: { fieldId: string; raw: string }[]) {
+export async function saveInvoiceFieldValues(session: Session, invoiceId: string, entries: { fieldId: string; raw: string; expectedVersion?: number }[]) {
   if (!session.organizationId) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [invoice] = await currentDb().select({ id: salesInvoices.id }).from(salesInvoices).where(eq(salesInvoices.id, invoiceId)).limit(1);
@@ -835,7 +844,7 @@ export async function saveInvoiceFieldValues(session: Session, invoiceId: string
       if (!field) continue;
       datasetId = field.datasetId;
       keys.push(field.key);
-      const saved = await saveConfigurableValue(session, entry.fieldId, invoiceId, entry.raw, { skipRecalc: true });
+      const saved = await saveConfigurableValue(session, entry.fieldId, invoiceId, entry.raw, { skipRecalc: true, expectedVersion: entry.expectedVersion });
       if (!saved.ok) return saved;
     }
     if (datasetId) await recalculateDependents(datasetId, keys, invoiceId);

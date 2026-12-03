@@ -20,7 +20,7 @@ The product stores actions per resource. The words in the engineering standard m
 | Configure | `organization.settings` and `formula:publish` |
 | Manage users | `organization.users` read and write |
 
-Approve is not a separate grant. Equation publication uses `formula:publish`. There is no team-scoped grant in the seeded roles.
+Financial approval is `finance.approval:write`. Finance review without approval is `finance.review:write`. Equation publication remains `formula:publish`. Calculation configuration for the finance queue is `finance.calculations:configure` and is granted to owner only. There is no payroll grant. Platform administrators do not receive tenant finance grants.
 
 ## Record scope
 
@@ -32,14 +32,20 @@ Approve is not a separate grant. Equation publication uses `formula:publish`. Th
 | Manager | `department` on customers, leads, conversations, and tickets |
 | Sales | Assigned records, and customers in the same department where sales has customer write |
 | Employee | Assigned conversations, messages, and tickets. Assigned leads and customers where that is the only matching grant |
-| Finance | Invoice and import grants. No CRM communication grants |
+| Finance | Invoice, cost, gross profit, exception, reconciliation, review, approval, analytics, and import grants. No CRM communication grants and no calculation-configuration grant |
 
 ## Seeded grants
 
 | Resource | Owner | Finance | Sales | Marketing | Manager | Support | Employee |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dashboard read | yes | yes | yes | yes | yes | yes | yes |
-| Invoices read, write, export | yes | yes | | | | | |
+| Invoices read, write, export, import | yes | yes | | | | | |
+| Costs read and write, gross profit read | yes | yes | | | | | |
+| Exceptions read, assign, resolve | yes | yes | | | | | |
+| Reconciliation read and write | yes | yes | | | | | |
+| Finance review and financial approval | yes | yes | | | | | |
+| Finance analytics | yes | yes | | | | | |
+| Finance calculation configuration | yes | | | | | | |
 | Import commit | yes | yes | | | | | |
 | Studio and formula publish | yes | | | | | | |
 | Customers read | yes | | yes | | yes | yes | yes |

@@ -235,6 +235,6 @@ it("rejects a stale customer save, a conflicting repeat, and the last owner", as
   expect(jobReplay.ok && jobReplay.id).toBe(queued.id);
   const claimed = await claimNextJob(devOrg);
   expect(claimed?.id).toBe(queued.id);
-  if (claimed) await finishJob(devOrg, claimed.id, "cancelled");
+  if (claimed) await finishJob(devOrg, claimed.id, "cancelled", "", claimed.fence_token);
   expect((await createTeam(owner, `Desk ${Date.now()}`)).ok).toBe(true);
 });

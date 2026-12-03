@@ -245,7 +245,7 @@ export async function customFields(session: Session, datasetKey: string, recordI
   const stored = readable.length ? await currentDb().select().from(fieldValues).where(eq(fieldValues.recordId, recordId)) : [];
   return readable.map((field) => {
     const row = stored.find((item) => item.fieldId === field.id);
-    return { field, value: String(row?.valueText ?? row?.valueDecimal ?? "") };
+    return { field, value: String(row?.valueText ?? row?.valueDecimal ?? ""), version: row?.recordVersion ?? 0 };
   });
 }
 
@@ -358,7 +358,7 @@ export async function listContacts(session: Session, query: { q?: string; page?:
 
 export async function saveContact(
   session: Session,
-  input: { id?: string; customerId: string; name: string; jobTitle?: string; email?: string; phone?: string; isPrimary?: boolean },
+  input: { id?: string; customerId: string; name: string; jobTitle?: string; email?: string; phone?: string; isPrimary?: boolean; expectedVersion?: number },
 ) {
   if (!hasGrant(session, "crm.contacts", "write")) return { ok: false as const, error: "Forbidden" };
   const name = input.name.trim();
@@ -380,9 +380,13 @@ export async function saveContact(
       isPrimary: Boolean(input.isPrimary),
       updatedAt: new Date(),
     };
+    if (input.id && (input.expectedVersion === undefined || !Number.isInteger(input.expectedVersion))) {
+      return { ok: false as const, conflict: true, error: "Reload this contact before saving. The record version is missing." };
+    }
     const [saved] = input.id
-      ? await currentDb().update(contacts).set(values).where(and(eq(contacts.id, input.id), eq(contacts.customerId, customer.id))).returning()
+      ? await currentDb().update(contacts).set({ ...values, recordVersion: sql`${contacts.recordVersion} + 1` }).where(and(eq(contacts.id, input.id), eq(contacts.customerId, customer.id), eq(contacts.recordVersion, input.expectedVersion!))).returning()
       : await currentDb().insert(contacts).values({ ...values, createdBy: session.userId }).returning();
+    if (input.id && !saved) return { ok: false as const, conflict: true, error: "Someone else saved this contact. Reload it, keep your notes, and apply the change again." };
     if (!saved) return { ok: false as const, error: "The contact was not found." };
     if (saved.isPrimary) {
       await currentDb().update(contacts).set({ isPrimary: false }).where(and(eq(contacts.customerId, customer.id), sql`${contacts.id} <> ${saved.id}`));
@@ -409,17 +413,17 @@ export async function archiveContact(session: Session, id: string) {
   });
 }
 
-export async function saveCustomerCustom(session: Session, customerId: string, fieldId: string, value: string) {
+export async function saveCustomerCustom(session: Session, customerId: string, fieldId: string, value: string, expectedVersion?: number) {
   if (!hasGrant(session, "crm.customers", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const visible = await scope(session);
     const [customer] = await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), visible)).limit(1);
     if (!customer) return { ok: false as const, error: "Forbidden" };
-    return saveConfigurableValue(session, fieldId, customerId, value, { skipRecalc: true });
+    return saveConfigurableValue(session, fieldId, customerId, value, { skipRecalc: true, expectedVersion });
   });
 }
 
-export async function saveContactCustom(session: Session, contactId: string, fieldId: string, value: string) {
+export async function saveContactCustom(session: Session, contactId: string, fieldId: string, value: string, expectedVersion?: number) {
   if (!hasGrant(session, "crm.contacts", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [contact] = await currentDb().select().from(contacts).where(eq(contacts.id, contactId)).limit(1);
@@ -427,6 +431,6 @@ export async function saveContactCustom(session: Session, contactId: string, fie
     const visible = await scope(session);
     const [customer] = await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.id, contact.customerId), visible)).limit(1);
     if (!customer) return { ok: false as const, error: "Forbidden" };
-    return saveConfigurableValue(session, fieldId, contactId, value, { skipRecalc: true });
+    return saveConfigurableValue(session, fieldId, contactId, value, { skipRecalc: true, expectedVersion });
   });
 }

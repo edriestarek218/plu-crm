@@ -1,6 +1,6 @@
 # Database ERD
 
-The diagram is the schema that is actually migrated. Payroll, chocolate, signoff, and missing-invoice tables are absent on purpose.
+The diagram is the schema that is actually migrated. Payroll and month-end closing tables are still absent on purpose. Phase 07 adds chocolate lines, expected invoices, reconciliation cases, finance exceptions, and finance approvals. An approval row does not have a foreign key to the invoice, so the snapshot remains if the invoice is later removed.
 
 ```mermaid
 erDiagram
@@ -20,6 +20,12 @@ erDiagram
   import_batches ||--o{ sales_invoices : last_import
   sales_invoices ||--o{ current_calculations : latest
   sales_invoices ||--o{ calculation_snapshots : history
+  sales_invoices ||--o{ finance_exceptions : raises
+  sales_invoices ||--o{ chocolate_sales_lines : may_link
+  expected_invoices ||--o{ reconciliation_cases : compared
+  sales_invoices ||--o{ reconciliation_cases : matched
+  finance_exceptions ||--o{ finance_exception_events : history
+  sales_invoices ||--o{ finance_approvals : reviewed
   formula_versions ||--o{ current_calculations : produced
   formula_versions ||--o{ calculation_snapshots : produced
 ```

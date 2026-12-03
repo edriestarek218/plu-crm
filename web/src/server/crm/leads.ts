@@ -345,13 +345,13 @@ export async function getLead(session: Session, id: string) {
   });
 }
 
-export async function saveLeadCustom(session: Session, leadId: string, fieldId: string, value: string) {
+export async function saveLeadCustom(session: Session, leadId: string, fieldId: string, value: string, expectedVersion?: number) {
   if (!hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const visible = await leadScope(session);
     const [lead] = await currentDb().select({ id: leads.id }).from(leads).where(and(eq(leads.id, leadId), visible)).limit(1);
     if (!lead) return { ok: false as const, error: "Forbidden" };
-    return saveConfigurableValue(session, fieldId, leadId, value, { skipRecalc: true });
+    return saveConfigurableValue(session, fieldId, leadId, value, { skipRecalc: true, expectedVersion });
   });
 }
 

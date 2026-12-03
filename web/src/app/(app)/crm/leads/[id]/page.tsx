@@ -68,6 +68,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 <form key={item.field.id} action={saveLeadCustomAction} className="grid gap-2 sm:grid-cols-[12rem_1fr_auto] sm:items-center">
                   <input type="hidden" name="id" value={lead.id} />
                   <input type="hidden" name="fieldId" value={item.field.id} />
+                  <input type="hidden" name="expectedVersion" value={item.version} />
                   <label className="text-sm" htmlFor={item.field.id}>{item.field.label}</label>
                   <input id={item.field.id} name="value" defaultValue={item.value} className="rounded border border-line bg-white px-3 py-2 text-sm" />
                   {hasGrant(session, "crm.leads", "write") ? <button className="rounded bg-leaf px-3 py-2 text-sm text-white" type="submit">Save</button> : null}

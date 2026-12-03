@@ -196,10 +196,11 @@ function crumbsFor(pathname: string, links: ShellLink[]) {
       { href: "/exchange", label: "Data exchange" },
     ];
   }
-  if (pathname.startsWith("/finance/invoices")) {
+  if (pathname.startsWith("/finance")) {
     return [
       { href: "/", label: "Dashboard" },
-      { href: "/finance/invoices", label: "Sales invoices" },
+      { href: "/finance", label: "Finance" },
+      { href: pathname, label: pathname === "/finance" ? "Overview" : "Workspace" },
     ];
   }
   const current = links.find((link) => link.href === pathname);

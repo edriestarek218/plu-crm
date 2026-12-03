@@ -19,7 +19,7 @@ export async function saveProfileAction(formData: FormData) {
     name: String(formData.get("name") ?? ""),
     sourceLabel: String(formData.get("sourceLabel") ?? ""),
     fileFormat: formData.get("fileFormat") === "csv" ? "csv" : "xlsx",
-    datasetKey: ["customer", "contact", "lead", "task", "follow_up", "sales_invoice"].includes(String(formData.get("datasetKey") ?? "")) ? String(formData.get("datasetKey")) : "sales_invoice",
+    datasetKey: ["customer", "contact", "lead", "task", "follow_up", "sales_invoice", "chocolate_sales_line", "expected_invoice"].includes(String(formData.get("datasetKey") ?? "")) ? String(formData.get("datasetKey")) : "sales_invoice",
     headerRow: Number(formData.get("headerRow") ?? 1),
     worksheet: String(formData.get("worksheet") ?? ""),
     identityFields: String(formData.get("datasetKey") ?? "sales_invoice") === "sales_invoice"

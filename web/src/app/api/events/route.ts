@@ -1,4 +1,5 @@
 import { getSession } from "@/server/auth";
+import { eventVisible } from "@/server/finance/controls";
 import { changesSince } from "@/server/ops/changes";
 import { withTenant } from "@/server/tenant";
 
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
             return;
           }
           return withTenant(current, () => changesSince(cursor)).then((rows) => {
-            for (const row of rows) {
+            for (const row of rows.filter((item) => eventVisible(current.grants, item.entityType))) {
               cursor = row.createdAt;
               controller.enqueue(encoder.encode(`data: ${JSON.stringify({ entityType: row.entityType, recordId: row.recordId, changeType: row.changeType, recordVersion: row.recordVersion, at: row.createdAt.toISOString() })}\n\n`));
             }

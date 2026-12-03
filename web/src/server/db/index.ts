@@ -14,7 +14,8 @@ export function appDatabaseUrl() {
 
 const globalForDb = globalThis as unknown as { pluSql?: ReturnType<typeof postgres> };
 
-const max = superuserUrl.endsWith("/plu_test") ? 1 : 10;
+const configured = Number(process.env.PLU_POOL_MAX ?? "");
+const max = Number.isFinite(configured) && configured > 0 ? configured : superuserUrl.endsWith("/plu_test") ? 1 : 10;
 export const sql = globalForDb.pluSql ?? postgres(appDatabaseUrl(), {
   max,
   idle_timeout: 20,

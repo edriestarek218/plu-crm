@@ -82,6 +82,7 @@ export async function saveContactAction(formData: FormData) {
     email: String(formData.get("email") ?? ""),
     phone: String(formData.get("phone") ?? ""),
     isPrimary: formData.get("isPrimary") === "on",
+    expectedVersion: formData.get("expectedVersion") ? Number(formData.get("expectedVersion")) : undefined,
   });
   if (!result.ok) redirect(`/crm/customers/${customerId}?tab=contacts&error=${encodeURIComponent(result.error)}`);
   redirect(`/crm/customers/${customerId}?tab=contacts&saved=1`);
@@ -100,7 +101,7 @@ export async function saveCustomAction(formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
   const fieldId = String(formData.get("fieldId") ?? "");
-  const result = await saveCustomerCustom(session, id, fieldId, String(formData.get("value") ?? ""));
+  const result = await saveCustomerCustom(session, id, fieldId, String(formData.get("value") ?? ""), Number(formData.get("expectedVersion") ?? 0));
   if (!result.ok) redirect(`/crm/customers/${id}?error=${encodeURIComponent(result.error)}`);
   redirect(`/crm/customers/${id}?saved=1`);
 }
@@ -108,7 +109,7 @@ export async function saveCustomAction(formData: FormData) {
 export async function saveContactCustomAction(formData: FormData) {
   const session = await requireUser();
   const customerId = String(formData.get("customerId") ?? "");
-  const result = await saveContactCustom(session, String(formData.get("contactId") ?? ""), String(formData.get("fieldId") ?? ""), String(formData.get("value") ?? ""));
+  const result = await saveContactCustom(session, String(formData.get("contactId") ?? ""), String(formData.get("fieldId") ?? ""), String(formData.get("value") ?? ""), Number(formData.get("expectedVersion") ?? 0));
   if (!result.ok) redirect(`/crm/customers/${customerId}?tab=contacts&error=${encodeURIComponent(result.error)}`);
   redirect(`/crm/customers/${customerId}?tab=contacts&saved=1`);
 }
@@ -223,7 +224,7 @@ function withQuery(path: string, key: string, value: string) {
 export async function saveLeadCustomAction(formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
-  const result = await saveLeadCustom(session, id, String(formData.get("fieldId") ?? ""), String(formData.get("value") ?? ""));
+  const result = await saveLeadCustom(session, id, String(formData.get("fieldId") ?? ""), String(formData.get("value") ?? ""), Number(formData.get("expectedVersion") ?? 0));
   if (!result.ok) redirect(withQuery(`/crm/leads/${id}`, "error", result.error));
   redirect(`/crm/leads/${id}?saved=1`);
 }

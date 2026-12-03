@@ -3,6 +3,8 @@
 import { getCoreRowModel, useReactTable, type VisibilityState } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { saveCostsAction } from "@/app/actions";
+import { DirtyWatcher } from "@/components/dirty-watcher";
+import { SubmitButton } from "@/components/submit-button";
 import { displayFieldText } from "@/lib/field-display";
 import { formatDecimal } from "@/lib/format";
 import { type PresentedColumn } from "@/lib/invoice-columns";
@@ -25,7 +27,9 @@ export type GridRow = {
   duplicateCount: string | null;
   calculatedGp: string | null;
   exceptionStatus: string | null;
+  recordVersion: number;
   values: Record<string, string>;
+  versions: Record<string, number>;
 };
 
 const kindClass: Record<PresentedColumn["kind"], string> = {
@@ -103,16 +107,19 @@ export function InvoiceGrid({ rows, presentation }: { rows: GridRow[]; presentat
                   ))}
                   <td className="bg-manual px-2 py-1">
                     <form id={`costs-${invoice.id}`} action={saveCostsAction}>
+                      <DirtyWatcher />
                       <input type="hidden" name="invoiceId" value={invoice.id} />
+                      <input type="hidden" name="expectedVersion" value={invoice.recordVersion} />
+                      {Object.entries(invoice.versions).map(([fieldId, version]) => (
+                        <input key={fieldId} type="hidden" name={`version:${fieldId}`} value={version} />
+                      ))}
                       {shown.some((column) => column.fieldKey === "actual_delivery_expense" && column.editable) ? null : (
                         <input type="hidden" name="actualDeliveryExpense" value={formatDecimal(invoice.actualDeliveryExpense)} />
                       )}
                       {shown.some((column) => column.fieldKey === "other_direct_expenses" && column.editable) ? null : (
                         <input type="hidden" name="otherDirectExpenses" value={formatDecimal(invoice.otherDirectExpenses)} />
                       )}
-                      <button type="submit" className="rounded bg-leaf px-2 py-1 text-xs text-white">
-                        Save
-                      </button>
+                      <SubmitButton label="Save" pendingLabel="Saving" />
                     </form>
                   </td>
                 </tr>

@@ -133,6 +133,8 @@ export const jobs = pgTable("jobs", {
   error: text("error").notNull().default(""),
   idempotencyKey: text("idempotency_key").notNull().default(""),
   attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  fenceToken: integer("fence_token").notNull().default(0),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
   startedAt: timestamp("started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -393,11 +395,25 @@ export const salesInvoices = pgTable("sales_invoices", {
   importBatchId: uuid("import_batch_id").references(() => importBatches.id),
   sourceSheet: text("source_sheet").notNull(),
   sourceRow: integer("source_row"),
+  sourceSystem: text("source_system").notNull().default(""),
+  customerId: uuid("customer_id"),
+  crmLeadId: uuid("crm_lead_id"),
+  invoiceDate: text("invoice_date"),
+  executionDate: text("execution_date"),
+  financialCompletionOn: date("financial_completion_on"),
+  reviewState: text("review_state").notNull().default("awaiting_finance_review"),
+  periodAssignment: text("period_assignment").notNull().default("pending_approval"),
+  reportingPeriod: text("reporting_period"),
+  recordVersion: integer("record_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("sales_invoices_department_invoice").on(table.department, table.invoiceNumber),
   index("sales_invoices_org_department_invoice").on(table.organizationId, table.department, table.invoiceNumber),
+  index("sales_invoices_org_lead_ref").on(table.organizationId, table.leadId),
+  index("sales_invoices_org_customer").on(table.organizationId, table.customerId),
+  index("sales_invoices_org_review").on(table.organizationId, table.reviewState),
+  index("sales_invoices_org_batch").on(table.organizationId, table.importBatchId),
 ]);
 
 export const currentCalculations = pgTable(
@@ -478,6 +494,7 @@ export const fieldValues = pgTable(
     valueDate: date("value_date"),
     valueTimestamp: timestamp("value_timestamp", { withTimezone: true }),
     valueOptions: jsonb("value_options").$type<string[]>(),
+    recordVersion: integer("record_version").notNull().default(1),
   },
   (table) => [uniqueIndex("field_values_field_record").on(table.fieldId, table.recordId)],
 );
@@ -1166,6 +1183,147 @@ export const notifications = pgTable("notifications", {
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const chocolateSalesLines = pgTable(
+  "chocolate_sales_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    department: text("department").notNull().default("Chocolate"),
+    invoiceNumber: text("invoice_number").notNull(),
+    salesInvoiceId: uuid("sales_invoice_id"),
+    leadReference: text("lead_reference"),
+    productName: text("product_name").notNull().default(""),
+    quantity: numeric("quantity", { precision: 18, scale: 4 }),
+    netSales: numeric("net_sales", { precision: 18, scale: 4 }),
+    salesperson: text("salesperson").notNull().default(""),
+    externalLineKey: text("external_line_key").notNull(),
+    importBatchId: uuid("import_batch_id"),
+    sourceSheet: text("source_sheet").notNull().default(""),
+    sourceRow: integer("source_row"),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("chocolate_lines_identity").on(table.organizationId, table.department, table.invoiceNumber, table.externalLineKey),
+    index("chocolate_lines_invoice").on(table.organizationId, table.invoiceNumber),
+    index("chocolate_lines_header").on(table.organizationId, table.salesInvoiceId),
+  ],
+);
+
+export const expectedInvoices = pgTable(
+  "expected_invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    department: text("department").notNull(),
+    expectedReference: text("expected_reference").notNull(),
+    leadReference: text("lead_reference"),
+    salesperson: text("salesperson").notNull().default(""),
+    expectedAmount: numeric("expected_amount", { precision: 18, scale: 4 }),
+    expectedOn: date("expected_on"),
+    managerApprovalReference: text("manager_approval_reference"),
+    importedMatchCount: integer("imported_match_count"),
+    sourceSystem: text("source_system").notNull().default(""),
+    sourceSheet: text("source_sheet").notNull().default(""),
+    sourceRow: integer("source_row"),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("expected_invoices_identity").on(table.organizationId, table.department, table.expectedReference),
+    index("expected_invoices_lead").on(table.organizationId, table.leadReference),
+  ],
+);
+
+export const reconciliationCases = pgTable(
+  "reconciliation_cases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    expectedInvoiceId: uuid("expected_invoice_id").notNull().references(() => expectedInvoices.id),
+    salesInvoiceId: uuid("sales_invoice_id"),
+    state: text("state").notNull(),
+    matchCount: integer("match_count").notNull().default(0),
+    matchBasis: text("match_basis").notNull().default("department+invoice_reference"),
+    expectedAmount: numeric("expected_amount", { precision: 18, scale: 4 }),
+    importedAmount: numeric("imported_amount", { precision: 18, scale: 4 }),
+    notes: text("notes").notNull().default(""),
+    reviewerId: uuid("reviewer_id"),
+    recordVersion: integer("record_version").notNull().default(1),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("reconciliation_cases_expected").on(table.organizationId, table.expectedInvoiceId),
+    index("reconciliation_cases_state").on(table.organizationId, table.state),
+    index("reconciliation_cases_invoice").on(table.organizationId, table.salesInvoiceId),
+  ],
+);
+
+export const financeExceptions = pgTable(
+  "finance_exceptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    invoiceId: uuid("invoice_id").references(() => salesInvoices.id, { onDelete: "cascade" }),
+    expectedInvoiceId: uuid("expected_invoice_id"),
+    category: text("category").notNull(),
+    severity: text("severity").notNull().default("review"),
+    sourceRule: text("source_rule").notNull(),
+    status: text("status").notNull().default("open"),
+    assignedTo: uuid("assigned_to"),
+    resolutionNotes: text("resolution_notes").notNull().default(""),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    recordVersion: integer("record_version").notNull().default(1),
+  },
+  (table) => [
+    uniqueIndex("finance_exceptions_invoice_category").on(table.organizationId, table.invoiceId, table.category),
+    index("finance_exceptions_status").on(table.organizationId, table.status, table.category),
+  ],
+);
+
+export const financeExceptionEvents = pgTable("finance_exception_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  exceptionId: uuid("exception_id").notNull().references(() => financeExceptions.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id"),
+  action: text("action").notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const financeApprovals = pgTable(
+  "finance_approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    subjectType: text("subject_type").notNull(),
+    subjectId: uuid("subject_id").notNull(),
+    action: text("action").notNull(),
+    state: text("state").notNull(),
+    notes: text("notes").notNull().default(""),
+    rejectionReason: text("rejection_reason").notNull().default(""),
+    reopenReason: text("reopen_reason").notNull().default(""),
+    reviewerId: uuid("reviewer_id"),
+    recordVersion: integer("record_version").notNull(),
+    formulaVersions: jsonb("formula_versions").$type<Record<string, string>>().notNull().default({}),
+    inputSnapshot: jsonb("input_snapshot").notNull().default({}),
+    resultSnapshot: jsonb("result_snapshot").notNull().default({}),
+    reportingPeriod: text("reporting_period"),
+    supersedesId: uuid("supersedes_id"),
+    idempotencyKey: text("idempotency_key").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("finance_approvals_subject").on(table.organizationId, table.subjectType, table.subjectId, table.createdAt),
+    index("finance_approvals_created").on(table.organizationId, table.createdAt),
+  ],
+);
 
 export const auditEvents = pgTable("audit_events", {
   id: uuid("id").primaryKey().defaultRandom(),

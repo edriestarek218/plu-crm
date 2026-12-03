@@ -58,7 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (hasGrant(session, "dashboard", "read")) {
     links.push({ href: "/analytics", label: "Analytics", workspace: "Overview" });
   }
-  if (hasGrant(session, "organization.users", "read") || hasGrant(session, "formula", "publish")) {
+  if (hasGrant(session, "organization.users", "read") || hasGrant(session, "formula", "publish") || hasGrant(session, "import", "commit") || hasGrant(session, "finance.reconciliation", "write")) {
     links.push({ href: "/admin/operations", label: "Operations", workspace: "Administration" });
   }
   if (hasGrant(session, "organization.users", "read")) {
@@ -68,7 +68,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     links.push({ href: "/settings/organization", label: "Organization", workspace: "Configuration" });
   }
   if (hasGrant(session, "finance.invoices", "read")) {
+    links.push({ href: "/finance", label: "Finance", workspace: "Finance" });
     links.push({ href: "/finance/invoices", label: "Sales invoices", workspace: "Finance" });
+    links.push({ href: "/finance/exceptions", label: "Exceptions", workspace: "Finance" });
+    links.push({ href: "/finance/missing-invoices", label: "Missing invoices", workspace: "Finance" });
+    links.push({ href: "/finance/reconciliation", label: "Reconciliation", workspace: "Finance" });
+    links.push({ href: "/finance/signoff", label: "Signoff", workspace: "Finance" });
+    links.push({ href: "/finance/chocolate", label: "Chocolate", workspace: "Finance" });
+    links.push({ href: "/finance/reports", label: "Financial reports", workspace: "Finance" });
   }
   if (hasGrant(session, "import", "commit") || hasGrant(session, "finance.invoices", "export")) {
     links.push({ href: "/exchange", label: "Data exchange", workspace: "Finance" });

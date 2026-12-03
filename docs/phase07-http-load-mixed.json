@@ -1,0 +1,30 @@
+{
+  "measuredAt": "2026-12-03T10:40:23.430Z",
+  "host": {
+    "cpus": 12,
+    "memoryBytes": 16934563840,
+    "platform": "win32"
+  },
+  "database": "plu_load",
+  "invoicesAddedForLoad": 4000,
+  "accounts": 50,
+  "levels": [],
+  "mixed": {
+    "requests": 1009,
+    "errors": 0,
+    "errorSample": [],
+    "elapsedMs": 20148.6028,
+    "throughputPerSecond": 50.1,
+    "p50": 247.6,
+    "p95": 541.8,
+    "p99": 1522.6,
+    "workerExit": 0,
+    "workerMs": 41928,
+    "workerLog": "npm warn Unknown env config \"devdir\". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.\n{\"processed\":1,\"pool\":\"worker\",\"max\":2,\"listener\":true}\n",
+    "database": {
+      "connections": 1,
+      "sessionsWaiting": 0,
+      "locksWaiting": 0
+    }
+  }
+}

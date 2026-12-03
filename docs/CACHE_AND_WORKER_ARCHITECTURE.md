@@ -12,9 +12,13 @@ Permission decisions are read from `app_user_access` on the request. They are no
 
 ## Worker
 
-`npm run worker` is a separate process. It lists organizations with the maintainer connection, then claims work with the application role inside a transaction that sets the tenant for that organization only. The claim uses `FOR UPDATE SKIP LOCKED` and a 60-second lease. A second claim of the same idempotency key returns the original job. One pass handles one job per organization and exits. It does not publish a calculation result if `recalculateAll` throws. Ordinary creates and edits are not queued.
+`npm run worker` is a separate one-shot process. It lists organizations with the maintainer connection, then claims work with the application role. The claim uses `FOR UPDATE SKIP LOCKED`. A job is eligible when it is queued, or when it is processing and its lease has expired, and when `attempts` is still below `max_attempts` (default 5). Claiming increments `fence_token`. The worker renews the 60 second lease every 15 seconds on a separate connection, so the financial transaction does not hold the job row. `finishJob` and the end-of-transaction fence check both require the same fence and status `processing`. An expired worker cannot commit after another worker has claimed the job. Cancelling a processing job also moves the fence.
 
-The interactive pool remains 10 connections. The worker opens its own short-lived connections and then exits, so it does not hold the interactive pool.
+Job types in use are `finance.recalculate`, `finance.import`, and `finance.reconcile`. The same idempotency key returns the original job. One pass handles one job per organization and exits. A thrown calculation does not mark a stolen job failed. Ordinary customer, lead, and ticket edits are not queued. Import and exchange confirmation of more than 250 rows is queued; the write itself remains one transaction.
+
+The interactive pool remains 10 connections. The worker sets its own pool maximum to 2 and disables its statement timeout. It does not hold the interactive pool after it exits.
+
+The event stream drops finance entities unless the session grant matches that entity. Unknown entity types are hidden.
 
 ## Not in this design
 

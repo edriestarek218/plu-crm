@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { displayFieldText } from "@/lib/field-display";
 import { csvCell, formatDecimal } from "@/lib/format";
-import { hasGrant } from "@/server/access";
+import { hasGrant, omitConfidentialFinanceColumns } from "@/server/access";
 import { canSeeFinance, getSession } from "@/server/auth";
 import { loadOperationalInvoiceColumns } from "@/server/columns";
 import { listInvoices } from "@/server/invoices";
@@ -19,10 +19,11 @@ export async function GET() {
     if (chunk.rows.length < first.pageSize) break;
   }
   const operational = await loadOperationalInvoiceColumns(session, rows.map((row) => row.invoice.id));
-  const lines = [operational.columns.map((column) => csvCell(column.label)).join(",")];
+  const columns = omitConfidentialFinanceColumns(session, operational.columns);
+  const lines = [columns.map((column) => csvCell(column.label)).join(",")];
   for (const row of rows) {
     lines.push(
-      operational.columns
+      columns
         .map((column) => csvCell(column.storage === "value" ? displayFieldText(column.dataType, operational.values[row.invoice.id]?.[column.fieldKey] ?? "") : ledgerExport(row, column.key, column.numeric)))
         .join(","),
     );

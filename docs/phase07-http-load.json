@@ -1,0 +1,181 @@
+{
+  "measuredAt": "2026-12-03T10:38:18.179Z",
+  "host": {
+    "cpus": 12,
+    "memoryBytes": 16934563840,
+    "platform": "win32"
+  },
+  "database": "plu_load",
+  "invoicesAddedForLoad": 4000,
+  "accounts": 50,
+  "levels": [
+    {
+      "users": 1,
+      "requests": 452,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15032.863000000001,
+      "throughputPerSecond": 30.1,
+      "p50": 31,
+      "p95": 60.9,
+      "p99": 82.8,
+      "databaseBefore": {
+        "connections": 1,
+        "sessionsWaiting": 0,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 3,
+        "sessionsWaiting": 2,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9252864,
+      "serverWorkingSetAfter": 9252864,
+      "serverCpuSecondsBefore": 0.03125,
+      "serverCpuSecondsAfter": 0.03125
+    },
+    {
+      "users": 5,
+      "requests": 1027,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15032.264900000002,
+      "throughputPerSecond": 68.3,
+      "p50": 63.8,
+      "p95": 133.5,
+      "p99": 152.8,
+      "databaseBefore": {
+        "connections": 3,
+        "sessionsWaiting": 2,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9252864,
+      "serverWorkingSetAfter": 9220096,
+      "serverCpuSecondsBefore": 0.03125,
+      "serverCpuSecondsAfter": 0.03125
+    },
+    {
+      "users": 10,
+      "requests": 822,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15095.373800000001,
+      "throughputPerSecond": 54.5,
+      "p50": 158.1,
+      "p95": 338.1,
+      "p99": 397.9,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9220096,
+      "serverWorkingSetAfter": 9220096,
+      "serverCpuSecondsBefore": 0.03125,
+      "serverCpuSecondsAfter": 0.03125
+    },
+    {
+      "users": 15,
+      "requests": 594,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15168.73139999999,
+      "throughputPerSecond": 39.2,
+      "p50": 312,
+      "p95": 817.3,
+      "p99": 1812.7,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9220096,
+      "serverWorkingSetAfter": 9220096,
+      "serverCpuSecondsBefore": 0.03125,
+      "serverCpuSecondsAfter": 0.03125
+    },
+    {
+      "users": 30,
+      "requests": 856,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 20504.237400000013,
+      "throughputPerSecond": 41.7,
+      "p50": 658.4,
+      "p95": 1210.2,
+      "p99": 1411.1,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9220096,
+      "serverWorkingSetAfter": 9220096,
+      "serverCpuSecondsBefore": 0.03125,
+      "serverCpuSecondsAfter": 0.03125
+    },
+    {
+      "users": 50,
+      "requests": 795,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 20656.473799999992,
+      "throughputPerSecond": 38.5,
+      "p50": 1214.3,
+      "p95": 2176.1,
+      "p99": 2612.2,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9220096,
+      "serverWorkingSetAfter": 9220096,
+      "serverCpuSecondsBefore": 0.03125,
+      "serverCpuSecondsAfter": 0.03125
+    }
+  ],
+  "mixed": {
+    "requests": 873,
+    "errors": 0,
+    "errorSample": [],
+    "elapsedMs": 20186.186799999996,
+    "throughputPerSecond": 43.2,
+    "p50": 299,
+    "p95": 597.8,
+    "p99": 712,
+    "workerExit": 1,
+    "workerMs": 20235,
+    "workerLog": "nv config \"devdir\". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.\nnode:internal/modules/run_main:107\r\n    triggerUncaughtException(\r\n    ^\r\n\r\nError: Transform failed with 8 errors:\r\nC:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\src\\scripts\\worker.ts:5:30: ERROR: Top-level await is currently not supported with the \"cjs\" output format\r\nC:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\src\\scripts\\worker.ts:6:27: ERROR: Top-level await is currently not supported with the \"cjs\" output format\r\nC:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\src\\scripts\\worker.ts:7:25: ERROR: Top-level await is currently not supported with the \"cjs\" output format\r\nC:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\src\\scripts\\worker.ts:8:30: ERROR: Top-level await is currently not supported with the \"cjs\" output format\r\nC:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\src\\scripts\\worker.ts:12:22: ERROR: Top-level await is currently not supported with the \"cjs\" output format\r\n...\r\n    at failureErrorWithLog (C:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\node_modules\\tsx\\node_modules\\esbuild\\lib\\main.js:1752:15)\r\n    at C:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\node_modules\\tsx\\node_modules\\esbuild\\lib\\main.js:1019:50\r\n    at responseCallbacks.<computed> (C:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\node_modules\\tsx\\node_modules\\esbuild\\lib\\main.js:886:9)\r\n    at handleIncomingPacket (C:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\node_modules\\tsx\\node_modules\\esbuild\\lib\\main.js:941:12)\r\n    at Socket.readFromStdout (C:\\Users\\Abdallah\\Downloads\\flower\\plu\\web\\node_modules\\tsx\\node_modules\\esbuild\\lib\\main.js:864:7)\r\n    at Socket.emit (node:events:508:28)\r\n    at addChunk (node:internal/streams/readable:563:12)\r\n    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)\r\n    at Readable.push (node:internal/streams/readable:394:5)\r\n    at Pipe.onStreamRead (node:internal/stream_base_commons:189:23) {\r\n  name: 'TransformError'\r\n}\r\n\r\nNode.js v24.14.1\r\n",
+    "database": {
+      "connections": 11,
+      "sessionsWaiting": 10,
+      "locksWaiting": 0
+    }
+  }
+}

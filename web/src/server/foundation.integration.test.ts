@@ -340,7 +340,7 @@ it("refuses sales access to reads, saves, imports, and configuration", async () 
   const owner = session("owner@test.plu", "owner", accounts["owner@test.plu"].id);
   const [invoice] = await db.select().from(salesInvoices).limit(1);
   await expect(listInvoices(sales, {})).rejects.toBeInstanceOf(AccessError);
-  const save = await updateManualCosts(sales, invoice.id, { actualDeliveryExpense: "99", otherDirectExpenses: "99" });
+  const save = await updateManualCosts(sales, invoice.id, { actualDeliveryExpense: "99", otherDirectExpenses: "99", expectedVersion: invoice.recordVersion });
   expect(save.ok).toBe(false);
   const [unchanged] = await db.select().from(salesInvoices).where(eq(salesInvoices.id, invoice.id));
   expect(unchanged.actualDeliveryExpense).toBe(invoice.actualDeliveryExpense);
@@ -465,7 +465,7 @@ it("rejects cross-tenant reads, writes, imports, and exports", async () => {
   const [invoice] = await db.select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-EXACT"));
   await expect(listInvoices(outsider, {})).rejects.toBeInstanceOf(AccessError);
   await expect(
-    updateManualCosts(outsider, invoice.id, { actualDeliveryExpense: "1", otherDirectExpenses: "1" }),
+    updateManualCosts(outsider, invoice.id, { actualDeliveryExpense: "1", otherDirectExpenses: "1", expectedVersion: invoice.recordVersion }),
   ).rejects.toBeInstanceOf(AccessError);
   await expect(
     stageImport(outsider, "Flowers", "other.xlsx", await workbook([["#INV-EXACT", "L", "2026-10-01", 1, 0, 0, 1, 0, 0, "C", 0, 0]])),

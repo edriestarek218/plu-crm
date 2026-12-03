@@ -24,8 +24,26 @@ export function hasGrant(session: Session, resource: string, action: string) {
   return session.grants.includes(grantKey(resource, action));
 }
 
+const CONFIDENTIAL_COST_FIELDS = new Set([
+  "material_packaging_cost",
+  "actual_delivery_expense",
+  "other_direct_expenses",
+  "ososs_provisional_net_profit",
+  "imported_provisional_net",
+]);
+
 export function canSeeFinance(session: Session) {
   return Boolean(session.organizationId) && hasGrant(session, "finance.invoices", "read");
+}
+
+export function omitConfidentialFinanceColumns<T extends { fieldKey: string }>(session: Session, columns: T[]) {
+  const seeCosts = hasGrant(session, "finance.costs", "read");
+  const seeGrossProfit = hasGrant(session, "finance.gross_profit", "read");
+  return columns.filter((column) => {
+    if (!seeCosts && CONFIDENTIAL_COST_FIELDS.has(column.fieldKey)) return false;
+    if (!seeGrossProfit && column.fieldKey === "calculated_gp") return false;
+    return true;
+  });
 }
 
 export function isOwner(session: Session) {

@@ -14,7 +14,7 @@ Date: 2026-12-03. All figures below were measured on this machine. None are extr
 | Application processes | One Next.js process in local use. Pool maximum 10. Vitest uses maximum 1 on its database |
 | Dataset for the plans and waves | Isolated `plu_test` after the Phase 05 benchmark: 3 customers, 1 lead, 1,001 conversations, 10,003 messages, 1,003 tickets |
 
-k6 is not installed. No HTTP suite with think time, mixed roles, or a 30–60 minute soak was run. The waves below are concurrent database transactions through the application role, 10 connections in the pool, each selecting 25 open tickets for the development organization.
+k6 is not installed. Phase 07 ran an authenticated HTTP harness instead, recorded below. The earlier waves remain concurrent database transactions through the application role, 10 connections in the pool, each selecting 25 open tickets for the development organization.
 
 ## Query plans
 
@@ -57,11 +57,10 @@ Playwright on the production build: 14 passed. That suite does not generate the 
 
 | Target | Result |
 | --- | --- |
-| Normal API read p95 at or below 500 ms | Not measured at HTTP |
-| Mutation p95 at or below 1 second | Not measured at HTTP |
-| Dashboard p95 at or below 1 second | Not measured at HTTP. The earlier Phase 05 service dashboard aggregate was 9 ms on this fixture |
-| Search p95 at or below 500 ms | Not measured at HTTP. The isolated customer search plan executed in 0.102 ms on 3 rows |
-| Unexpected error rate below 0.1 percent for 15 users | Not measured. The database waves had no errors |
+| Normal page p95 at or below 500 ms | Measured. 1 user p95 60.9 ms, 5 users 133.5 ms, 10 users 338.1 ms. 15 users p95 817.3 ms, which misses 500 ms |
+| Dashboard and finance pages at 15 users | Included in that 817.3 ms p95. The pages are server-rendered, not a separate API |
+| Search p95 at or below 500 ms | The isolated customer search plan executed in 0.102 ms on 3 rows. The HTTP pages above include ledger search screens |
+| Unexpected error rate below 0.1 percent for 15 users | 0 errors in 594 requests at 15 users, and 0 errors across every level |
 | Lost updates | None in the two-transaction customer check |
 | Unintended duplicates | None in the idempotency test |
 | Unauthorized exposure | Not re-proved beyond the existing cross-tenant tests |
@@ -70,16 +69,35 @@ Playwright on the production build: 14 passed. That suite does not generate the 
 
 Authorization denials and the intentional version conflict are separate from unexpected errors. The conflict check produced one successful update and one zero-row update.
 
+## Phase 07 HTTP workload
+
+Measured 2026-12-03 on this machine against a production build and the isolated database `plu_load`. Fifty separate accounts, cycling finance, sales, support, manager, and employee, each with its own session. The database held the seeded fixture plus 4,000 synthetic Flowers invoices. Each level started every user at once and held for 15 seconds at 1, 5, 10, and 15 users, and 20 seconds at 30 and 50. Requests were the role’s own pages: finance overview, ledger, exceptions, reports, signoff, and chocolate; other roles used the home page, customers, leads, tickets, inbox, analytics, or tasks. A response of 500 or a redirect to login counted as an error. There were none.
+
+| Users | Requests | Duration | Throughput | p50 | p95 | p99 | Errors |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 452 | 15.0 s | 30.1/s | 31 ms | 60.9 ms | 82.8 ms | 0 |
+| 5 | 1,027 | 15.0 s | 68.3/s | 63.8 ms | 133.5 ms | 152.8 ms | 0 |
+| 10 | 822 | 15.1 s | 54.5/s | 158.1 ms | 338.1 ms | 397.9 ms | 0 |
+| 15 | 594 | 15.2 s | 39.2/s | 312 ms | 817.3 ms | 1,812.7 ms | 0 |
+| 30 | 856 | 20.5 s | 41.7/s | 658.4 ms | 1,210.2 ms | 1,411.1 ms | 0 |
+| 50 | 795 | 20.7 s | 38.5/s | 1,214.3 ms | 2,176.1 ms | 2,612.2 ms | 0 |
+
+During the same server process, `pg_stat_activity` for `plu_load` stayed at 11 connections. That is the application pool of 10 plus the sampler. `pg_locks` had 0 rows waiting on a lock. The process sample in the raw file is the Windows command wrapper, about 9 MB, and is not the Next.js working set, so it is not used as a memory result.
+
+A second pass kept 15 signed-in users requesting for 20 seconds while the worker recalculated the 4,000 invoices. The worker finished in 41.9 seconds, exit code 0, one job. Those 15 users completed 1,009 requests with 0 errors, p50 247.6 ms, p95 541.8 ms, p99 1,522.6 ms. The HTTP window overlaps the first 20 seconds of that recalculation.
+
+Vitest after the Phase 07 changes: 14 files, 80 tests, 117.01 seconds. Playwright on the production build: 16 passed in 1.6 minutes. The published gross profit assertion remains 5783.0920.
+
 ## Not run
 
-- Browser sessions for 15, 30, and 50 employees
-- A mixed import or calculation beside 15 readers
-- A spike test
 - A 30–60 minute soak
 - Production hardware and any cloud bill
+- A separate mutation-only HTTP percentile. The pages above are reads. Version conflicts are covered by Vitest
+
+15 users miss a 500 ms p95. 30 and 50 users miss a 1 second p95. Zero errors and zero lock waits do not make that production acceptance.
 
 ## Initial size, from this evidence only
 
-One application process with a pool of 10 is inside the local PostgreSQL limit of 100, with the measured ticket read remaining under 1 ms at about 1,000 rows and a 50-way wave finishing in 33 ms at the database. That is the local starting size. It is not a production instance type, a storage size, or a monthly cost. Those stay open until an HTTP workload is measured on the hardware that will run it.
+One application process with a pool of 10 is inside the local PostgreSQL limit of 100, with the measured ticket read remaining under 1 ms at about 1,000 rows and a 50-way database wave finishing in 33 ms. The HTTP section above is the rendered measurement on this same machine. It is not a production instance type, a storage size, or a monthly cost.
 
-The active-account setting of 15 is an entitlement. It is not evidence that 15 people can work at once, and the database wave is not evidence that the rendered application meets the HTTP targets.
+The active-account setting of 15 is an entitlement. On this machine, 15 signed-in users reading their own pages had a p95 of 817.3 ms. That misses a 500 ms page target. The database wave is not a substitute for that result.

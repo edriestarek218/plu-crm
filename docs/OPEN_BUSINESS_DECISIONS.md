@@ -22,7 +22,7 @@ Cross-department review is also implemented, and it does not change D1. The work
 
 | ID | Decision | Why it is blocked |
 |---|---|---|
-| D6 follow-up | Build the chocolate page next? | The formulas are local and were re-read. The page is not built. This audit recommends it as the next page |
+| D6 follow-up | Publish chocolate line-total and boxes-and-trays formulas? | `/finance/chocolate` stores columns A–F. Quantity is not multiplied by Net Sales. `EQ-FIN-CHOC-001` and `EQ-FIN-CHOC-002` stay unpublished because G:H were not an approved publish |
 | D10 | Which date drives the payroll-cycle label? | The formula uses looked-up order date and a day-of-month cutoff of 25. START HERE says financial completion date controls the closed month |
 | D11 | Is the signoff date fallback allowed to match by lead id? | The Google formula does this when the invoice is missing. A lead can have many orders |
 | D12 | What is the real type of signoff columns K and L? | Headers say notes and reviewed. Validation expects a date in K and Yes/No in L. Both columns are empty |

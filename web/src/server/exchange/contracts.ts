@@ -9,6 +9,8 @@ export type DatasetContract = {
 /** Future datasets are registered here and are not offered as working imports. */
 export const DATASET_CONTRACTS: DatasetContract[] = [
   { key: "sales_invoice", label: "Sales invoices", enabled: true, identity: ["department", "invoice_number"] },
+  { key: "chocolate_sales_line", label: "Chocolate sales lines", enabled: true, identity: ["department", "invoice_number", "external_line_key"] },
+  { key: "expected_invoice", label: "Expected invoices", enabled: true, identity: ["department", "expected_reference"] },
   { key: "customer", label: "Customers", enabled: true, identity: ["id"], identitySets: [["id"], ["external_source", "external_id"]] },
   { key: "contact", label: "Contacts", enabled: true, identity: ["id"], identitySets: [["id"], ["customer_id", "email"], ["customer_id", "phone"]] },
   { key: "lead", label: "Leads", enabled: true, identity: ["imported_lead_id"], identitySets: [["id"], ["business_number"], ["imported_lead_id"]] },

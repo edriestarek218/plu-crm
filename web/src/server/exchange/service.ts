@@ -133,9 +133,12 @@ export async function stageExchangeImport(session: Session, profileId: string, f
     await currentDb().delete(exchangeJobs).where(sql`status = 'preview' and created_at < now() - interval '24 hours'`);
     const table = await readSourceTable(buffer, loaded.profile.fileFormat === "csv" ? "csv" : "xlsx", loaded.profile.worksheet, loaded.profile.headerRow);
     if (table.error) return { ok: false as const, error: table.error };
+    const financeDataset = loaded.profile.datasetKey === "chocolate_sales_line" || loaded.profile.datasetKey === "expected_invoice";
     const prepared = loaded.profile.datasetKey === "sales_invoice"
       ? await prepareRows(loaded.profile, loaded.mappings, table.rows)
-      : await (await import("../crm/exchange")).prepareCrmRows(loaded.profile, loaded.mappings, table.rows);
+      : financeDataset
+        ? await (await import("../finance/exchange")).prepareFinanceRows(loaded.profile, loaded.mappings, table.rows)
+        : await (await import("../crm/exchange")).prepareCrmRows(loaded.profile, loaded.mappings, table.rows);
     const summary = summarize(prepared);
     const [job] = await currentDb().insert(exchangeJobs).values({
       datasetKey: loaded.profile.datasetKey,
@@ -176,10 +179,29 @@ export async function cancelExchangePreview(session: Session, jobId: string) {
   });
 }
 
-export async function confirmExchangeImport(session: Session, jobId: string) {
+const ASYNC_IMPORT_ROWS = 250;
+
+export async function confirmExchangeImport(session: Session, jobId: string, idempotencyKey?: string) {
   if (!canExchange(session, "import")) return { ok: false as const, error: "Forbidden" };
+  const { reserveIdempotency, finishIdempotency } = await import("../ops/changes");
   return withTenant(session, async () => {
-    const [claimed] = await currentDb().update(exchangeJobs).set({ status: "committing" }).where(and(eq(exchangeJobs.id, jobId), eq(exchangeJobs.status, "preview"))).returning();
+    const reserved = await reserveIdempotency(session, "exchange.confirm", idempotencyKey, jobId);
+    if (!reserved.fresh) {
+      if (reserved.conflict) return { ok: false as const, error: "This confirmation was already submitted for a different import." };
+      return { ok: true as const, rows: 0, replayed: true };
+    }
+    const [existing] = await currentDb().select().from(exchangeJobs).where(eq(exchangeJobs.id, jobId)).limit(1);
+    if (!existing || (existing.status !== "preview" && existing.status !== "queued")) return { ok: false as const, error: "This import is not waiting for confirmation." };
+    const stagedCount = await currentDb().select({ n: sql<number>`count(*)::int` }).from(exchangeJobRows).where(eq(exchangeJobRows.jobId, jobId));
+    if (existing.status === "preview" && Number(stagedCount[0]?.n ?? 0) > ASYNC_IMPORT_ROWS) {
+      await currentDb().update(exchangeJobs).set({ status: "queued" }).where(and(eq(exchangeJobs.id, jobId), eq(exchangeJobs.status, "preview")));
+      const { enqueueJob } = await import("../jobs/queue");
+      const queued = await enqueueJob(session, "finance.import", `exchange:${jobId}`, { exchangeJobId: jobId });
+      if (!queued.ok) return queued;
+      await finishIdempotency(session, "exchange.confirm", idempotencyKey, jobId);
+      return { ok: true as const, rows: 0, queued: true, backgroundJobId: queued.id };
+    }
+    const [claimed] = await currentDb().update(exchangeJobs).set({ status: "committing" }).where(and(eq(exchangeJobs.id, jobId), sql`${exchangeJobs.status} in ('preview', 'queued')`)).returning();
     if (!claimed) return { ok: false as const, error: "This import is not waiting for confirmation." };
     const denied = (claimed.datasetKey === "customer" && !hasGrant(session, "crm.customers", "write"))
       || (claimed.datasetKey === "contact" && !hasGrant(session, "crm.contacts", "write"))
@@ -187,7 +209,7 @@ export async function confirmExchangeImport(session: Session, jobId: string) {
       || (claimed.datasetKey === "task" && !hasGrant(session, "crm.tasks", "write"))
       || (claimed.datasetKey === "follow_up" && !hasGrant(session, "crm.followups", "write"));
     if (denied) {
-      await currentDb().update(exchangeJobs).set({ status: "preview" }).where(eq(exchangeJobs.id, jobId));
+      await currentDb().update(exchangeJobs).set({ status: existing.status }).where(eq(exchangeJobs.id, jobId));
       return { ok: false as const, error: "Forbidden" };
     }
     const staged = await currentDb().select().from(exchangeJobRows).where(eq(exchangeJobRows.jobId, jobId));
@@ -202,7 +224,9 @@ export async function confirmExchangeImport(session: Session, jobId: string) {
       const values = row.payload ?? {};
       const recordId = claimed.datasetKey === "sales_invoice"
         ? await writeInvoice(session, values, row.action)
-        : await (await import("../crm/exchange")).writeCrmRow(session, claimed.datasetKey, values, row.action);
+        : claimed.datasetKey === "chocolate_sales_line" || claimed.datasetKey === "expected_invoice"
+          ? await (await import("../finance/exchange")).writeFinanceRow(session, claimed.datasetKey, values, row.action)
+          : await (await import("../crm/exchange")).writeCrmRow(session, claimed.datasetKey, values, row.action);
       touched.push(recordId);
       Object.keys(values).forEach((key) => changed.add(key));
     }
@@ -210,11 +234,20 @@ export async function confirmExchangeImport(session: Session, jobId: string) {
     const stats = touched.length && claimed.datasetKey === "sales_invoice"
       ? await recalculateDataset("sales_invoice", currentDb(), { recordIds: touched, changedFields: [...changed] })
       : null;
+    if (touched.length && claimed.datasetKey === "sales_invoice") {
+      const { syncFinanceExceptions, linkInvoiceIdentities } = await import("../finance/controls");
+      await syncFinanceExceptions(touched);
+      await linkInvoiceIdentities(touched);
+    }
+    if (touched.length && claimed.datasetKey === "chocolate_sales_line") {
+      await (await import("../finance/exchange")).relateChocolateHeaders(touched);
+    }
     await currentDb().update(exchangeJobs).set({
       status: "committed",
       calculationStatus: stats ? "completed" : "not-required",
       payloadDeletedAt: new Date(),
     }).where(eq(exchangeJobs.id, jobId));
+    await finishIdempotency(session, "exchange.confirm", idempotencyKey, jobId);
     return { ok: true as const, rows: touched.length };
   });
 }
@@ -253,7 +286,9 @@ async function writeInvoice(session: Session, values: Record<string, string | nu
   }
   delete patch.updatedAt;
   if (Object.keys(patch).length) {
-    await database.update(salesInvoices).set({ ...patch, updatedAt: new Date() }).where(eq(salesInvoices.id, existing.id));
+    await database.update(salesInvoices).set({ ...patch, recordVersion: sql`${salesInvoices.recordVersion} + 1`, updatedAt: new Date() }).where(eq(salesInvoices.id, existing.id));
+    const { supersedeApprovalIfMaterial } = await import("../finance/controls");
+    await supersedeApprovalIfMaterial(existing.id, Object.keys(values));
   }
   await writeCustom(session, existing.id, values);
   return existing.id;
@@ -454,13 +489,15 @@ export async function exportDataset(
       return true;
     });
     const operational = await loadOperationalInvoiceColumns(session, dated.map((row) => row.invoice.id));
+    const { omitConfidentialFinanceColumns } = await import("../access");
+    const columns = omitConfidentialFinanceColumns(session, operational.columns);
     const profile = input.profileId ? await loadProfile(input.profileId) : null;
-    const headers = operational.columns.map((column) => profile?.mappings.find((mapping) => mapping.fieldKey === column.fieldKey)?.sourceHeader ?? column.label);
-    const lines = dated.map((row) => operational.columns.map((column) => {
+    const headers = columns.map((column) => profile?.mappings.find((mapping) => mapping.fieldKey === column.fieldKey)?.sourceHeader ?? column.label);
+    const lines = dated.map((row) => columns.map((column) => {
       const raw = column.storage === "value" ? operational.values[row.invoice.id]?.[column.fieldKey] ?? "" : ledgerText(row, column.fieldKey);
       return column.dataType === "percentage" ? displayFieldText("percentage", raw) : raw ?? "";
     }));
-    const body = input.format === "csv" ? Buffer.from(`\uFEFF${[headers.map(csvCell).join(","), ...lines.map((line) => line.map((value) => csvCell(value ?? "")).join(","))].join("\n")}`, "utf8") : await workbookBuffer(headers, operational.columns, lines);
+    const body = input.format === "csv" ? Buffer.from(`\uFEFF${[headers.map(csvCell).join(","), ...lines.map((line) => line.map((value) => csvCell(value ?? "")).join(","))].join("\n")}`, "utf8") : await workbookBuffer(headers, columns, lines);
     await currentDb().insert(exchangeJobs).values({
       datasetKey: "sales_invoice",
       profileId: profile?.profile.id,
@@ -513,6 +550,8 @@ export async function templateCsv(datasetKey = "sales_invoice") {
   if (datasetKey === "ticket") return "Ticket number,Subject,Description,Customer ID,Status,Priority";
   if (datasetKey === "conversation") return "Conversation ID,Subject,Customer ID,Status,Priority";
   if (datasetKey === "message") return "Conversation ID,Direction,Body,External reference";
+  if (datasetKey === "chocolate_sales_line") return "Invoice Number,Lead ID,Product Name,Quantity,Net Sales EGP,Salesperson";
+  if (datasetKey === "expected_invoice") return "Invoice,Lead ID,Department,Salesperson,Sales Value,Manager Approval (Legacy — not required),Ossos Match Count";
   return ["Department", ...Object.keys(HEADER_TO_FIELD)].join(",");
 }
 

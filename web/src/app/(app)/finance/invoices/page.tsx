@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { commitImportAction, importAction } from "@/app/actions";
+import { IdempotencyField } from "@/components/idempotency-field";
+import { omitConfidentialFinanceColumns } from "@/server/access";
 import { canSeeFinance, getSession } from "@/server/auth";
 import { loadOperationalInvoiceColumns } from "@/server/columns";
 import { currentDb, withTenant } from "@/server/tenant";
@@ -45,7 +47,7 @@ export default async function InvoicesPage({
     result.rows.map((row) => row.invoice.id),
     { arabic },
   );
-  const presentation = operational.columns;
+  const presentation = omitConfidentialFinanceColumns(session, operational.columns);
   const reviews = await crossDepartmentInvoiceReviews(session);
   const rows: GridRow[] = result.rows.map((row) => ({
     id: row.invoice.id,
@@ -65,7 +67,9 @@ export default async function InvoicesPage({
     duplicateCount: row.duplicateCount,
     calculatedGp: row.calculatedGp,
     exceptionStatus: row.exceptionStatus,
+    recordVersion: row.invoice.recordVersion,
     values: operational.values[row.invoice.id] ?? {},
+    versions: operational.versions[row.invoice.id] ?? {},
   }));
   const batchId = params.batch;
   const batch = batchId
@@ -187,6 +191,7 @@ export default async function InvoicesPage({
             </ul>
             {batch[0].status === "staging" ? (
               <form action={commitImportAction} className="mt-3">
+                <IdempotencyField />
                 <input type="hidden" name="batchId" value={batch[0].id} />
                 <button className="rounded-md bg-leaf px-3 py-2 text-sm text-white" type="submit">
                   Commit import

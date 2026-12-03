@@ -9,6 +9,8 @@ export type DatasetCapabilities = {
 /** Known datasets declare what they support. An unknown dataset may still be calculated, which keeps isolated formula tests working. */
 const CAPABILITIES: Record<string, DatasetCapabilities> = {
   sales_invoice: { customFields: true, calculations: true, import: true, export: true, operationalEdit: true },
+  chocolate_sales_line: { customFields: true, calculations: false, import: true, export: true, operationalEdit: false },
+  expected_invoice: { customFields: false, calculations: false, import: true, export: true, operationalEdit: true },
   customer: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
   contact: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
   lead: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },

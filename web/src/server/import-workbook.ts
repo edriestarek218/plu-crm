@@ -176,15 +176,16 @@ async function stageImportInTenant(session: Session, department: "Flowers" | "Ev
   return { ok: true as const, batchId: batch.id, headerError: undefined, rows: staged };
 }
 
-export async function commitImport(session: Session, batchId: string) {
-  if (!hasGrant(session, "import", "commit")) return { ok: false as const, error: "Forbidden" };
-  return withTenant(session, () => commitImportInTenant(session, batchId));
+export async function commitImport(session: Session, batchId: string, idempotencyKey?: string, options?: { synchronous?: boolean }) {
+  if (!hasGrant(session, "import", "commit") && !hasGrant(session, "finance.invoices", "import")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, () => commitImportInTenant(session, batchId, idempotencyKey, options));
 }
 
-async function commitImportInTenant(session: Session, batchId: string) {
+async function commitImportInTenant(session: Session, batchId: string, idempotencyKey?: string, options?: { synchronous?: boolean }) {
   const database = currentDb();
   const [batch] = await database.select().from(importBatches).where(eq(importBatches.id, batchId)).limit(1);
-  if (!batch || batch.status !== "staging") return { ok: false as const, error: "This import is not waiting to be committed." };
+  const waiting = batch?.status === "staging" || (options?.synchronous && batch?.status === "queued");
+  if (!batch || !waiting) return { ok: false as const, error: "This import is not waiting to be committed." };
   const rows = await database.select().from(importBatchRows).where(eq(importBatchRows.batchId, batchId));
   const typeErrors = rows.filter((row) => (row.errors as string[]).length > 0);
   if (typeErrors.length) {
@@ -196,6 +197,20 @@ async function commitImportInTenant(session: Session, batchId: string) {
       ok: false as const,
       error: "Some invoice numbers already have more than one row. Update those rows individually. Nothing was saved.",
     };
+  }
+  const { reserveIdempotency, finishIdempotency } = await import("./ops/changes");
+  const reserved = await reserveIdempotency(session, "import.commit", idempotencyKey, batchId);
+  if (!reserved.fresh) {
+    if (reserved.conflict) return { ok: false as const, error: "This confirmation was already submitted for a different import." };
+    return { ok: true as const, replayed: true };
+  }
+  if (!options?.synchronous && rows.length > 250) {
+    const { enqueueJob } = await import("./jobs/queue");
+    await database.update(importBatches).set({ status: "queued" }).where(eq(importBatches.id, batchId));
+    const queued = await enqueueJob(session, "finance.import", `batch:${batchId}`, { batchId });
+    if (!queued.ok) return queued;
+    await finishIdempotency(session, "import.commit", idempotencyKey, batchId);
+    return { ok: true as const, queued: true, backgroundJobId: queued.id };
   }
   const touched: string[] = [];
   for (const row of rows) {
@@ -276,5 +291,9 @@ async function commitImportInTenant(session: Session, batchId: string) {
     recordIds: touched,
     changedFields: ["department", "invoice_number", "amount", "material_packaging_cost", "actual_delivery_expense", "other_direct_expenses"],
   });
+  const { syncFinanceExceptions, linkInvoiceIdentities } = await import("./finance/controls");
+  await syncFinanceExceptions(touched);
+  await linkInvoiceIdentities(touched);
+  await finishIdempotency(session, "import.commit", idempotencyKey, batchId);
   return { ok: true as const };
 }

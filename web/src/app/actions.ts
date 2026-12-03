@@ -95,6 +95,7 @@ export async function saveCostsAction(formData: FormData) {
   const custom = [...entries.entries()].map(([fieldId, values]) => ({
     fieldId,
     raw: values.map((item) => item.trim()).filter(Boolean).join(","),
+    expectedVersion: formData.get(`version:${fieldId}`) ? Number(formData.get(`version:${fieldId}`)) : undefined,
   }));
   if (custom.length) {
     const saved = await saveInvoiceFieldValues(session, id, custom);
@@ -105,6 +106,7 @@ export async function saveCostsAction(formData: FormData) {
   const result = await updateManualCosts(session, id, {
     actualDeliveryExpense: String(formData.get("actualDeliveryExpense") ?? ""),
     otherDirectExpenses: String(formData.get("otherDirectExpenses") ?? ""),
+    expectedVersion: Number(formData.get("expectedVersion") ?? ""),
   });
   if (!result.ok) {
     redirect(result.error === "Forbidden" ? "/denied" : `/finance/invoices?invoice=${id}&error=${encodeURIComponent(result.error)}`);
@@ -131,7 +133,7 @@ export async function commitImportAction(formData: FormData) {
   const session = await requireUser();
   if (!canSeeFinance(session)) redirect("/denied");
   const batchId = String(formData.get("batchId"));
-  const result = await commitImport(session, batchId);
+  const result = await commitImport(session, batchId, String(formData.get("idempotencyKey") ?? "") || undefined);
   if (!result.ok && result.error === "Forbidden") redirect("/denied");
   redirect(result.ok ? "/finance/invoices?imported=1" : `/finance/invoices?batch=${batchId}&error=${encodeURIComponent(result.error)}`);
 }

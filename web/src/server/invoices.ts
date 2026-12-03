@@ -502,7 +502,21 @@ async function listInvoicesInTenant(session: Session, query: InvoiceListQuery) {
     .from(salesInvoices)
     .leftJoin(status, and(eq(status.invoiceId, salesInvoices.id), eq(status.fieldKey, "exception_status")))
     .where(where);
-  return { rows, page, pageSize, total: count, pageCount: Math.max(1, Math.ceil(count / pageSize)) };
+  const seeGrossProfit = hasGrant(session, "finance.gross_profit", "read");
+  const seeCosts = hasGrant(session, "finance.costs", "read");
+  const visible = rows.map((row) => ({
+    ...row,
+    calculatedGp: seeGrossProfit ? row.calculatedGp : null,
+    invoice: {
+      ...row.invoice,
+      materialPackagingCost: seeCosts ? row.invoice.materialPackagingCost : null,
+      actualDeliveryExpense: seeCosts ? row.invoice.actualDeliveryExpense : null,
+      otherDirectExpenses: seeCosts ? row.invoice.otherDirectExpenses : null,
+      osossProvisionalNetProfit: seeCosts ? row.invoice.osossProvisionalNetProfit : null,
+      importedProvisionalNet: seeCosts ? row.invoice.importedProvisionalNet : null,
+    },
+  }));
+  return { rows: visible, page, pageSize, total: count, pageCount: Math.max(1, Math.ceil(count / pageSize)) };
 }
 
 export async function crossDepartmentInvoiceReviews(session: Session) {
@@ -523,21 +537,53 @@ export async function crossDepartmentInvoiceReviews(session: Session) {
   });
 }
 
+function scrubFinanceAudit(value: unknown, seeGrossProfit: boolean) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const copy = { ...(value as Record<string, unknown>) };
+  for (const key of ["material_packaging_cost", "actual_delivery_expense", "other_direct_expenses", "ososs_provisional_net_profit", "imported_provisional_net"]) delete copy[key];
+  if (!seeGrossProfit) delete copy.calculated_gp;
+  return copy;
+}
+
 export async function getInvoiceDetail(session: Session, id: string) {
   if (!canSeeFinance(session)) throw new AccessError();
   return withTenant(session, async () => {
   const database = currentDb();
   const { rows } = await listInvoices(session, {});
   const match = rows.find((row) => row.invoice.id === id);
-  const [invoice] = await database.select().from(salesInvoices).where(eq(salesInvoices.id, id)).limit(1);
-  if (!invoice) return null;
-  const calculations = await database.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, id));
-  const activity = await database
+  const [stored] = await database.select().from(salesInvoices).where(eq(salesInvoices.id, id)).limit(1);
+  if (!stored) return null;
+  const seeCosts = hasGrant(session, "finance.costs", "read");
+  const seeGrossProfit = hasGrant(session, "finance.gross_profit", "read");
+  const invoice = seeCosts
+    ? stored
+    : {
+        ...stored,
+        materialPackagingCost: null,
+        actualDeliveryExpense: null,
+        otherDirectExpenses: null,
+        osossProvisionalNetProfit: null,
+        importedProvisionalNet: null,
+      };
+  const calculations = (await database.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, id))).map((row) => {
+    const hideGrossProfit = row.fieldKey === "calculated_gp" && !seeGrossProfit;
+    return {
+      ...row,
+      resultNumeric: hideGrossProfit ? null : row.resultNumeric,
+      resultText: hideGrossProfit ? null : row.resultText,
+      inputSnapshot: seeCosts ? row.inputSnapshot : {},
+    };
+  });
+  const activity = (await database
     .select()
     .from(auditEvents)
     .where(eq(auditEvents.entityId, id))
     .orderBy(desc(auditEvents.createdAt))
-    .limit(8);
+    .limit(8)).map((event) => ({
+    ...event,
+    before: seeCosts ? event.before : scrubFinanceAudit(event.before, seeGrossProfit),
+    after: seeCosts ? event.after : scrubFinanceAudit(event.after, seeGrossProfit),
+  }));
   return { invoice, calculations, activity, summary: match };
   });
 }
@@ -552,16 +598,17 @@ export function parseDecimalInput(raw: string): { ok: true; value: string | null
 export async function updateManualCosts(
   session: Session,
   invoiceId: string,
-  input: { actualDeliveryExpense: string; otherDirectExpenses: string },
+  input: { actualDeliveryExpense: string; otherDirectExpenses: string; expectedVersion: number },
 ) {
-  if (!canSeeFinance(session) || !hasGrant(session, "finance.invoices", "write")) return { ok: false as const, error: "Forbidden" };
+  if (!canSeeFinance(session) || !hasGrant(session, "finance.costs", "write")) return { ok: false as const, error: "Forbidden" };
+  if (!Number.isInteger(input.expectedVersion)) return { ok: false as const, conflict: true, error: "Reload this invoice before saving. The record version is missing." };
   return withTenant(session, () => updateManualCostsInTenant(session, invoiceId, input));
 }
 
 async function updateManualCostsInTenant(
   session: Session,
   invoiceId: string,
-  input: { actualDeliveryExpense: string; otherDirectExpenses: string },
+  input: { actualDeliveryExpense: string; otherDirectExpenses: string; expectedVersion: number },
 ) {
   const database = currentDb();
   const actual = parseDecimalInput(input.actualDeliveryExpense);
@@ -570,14 +617,17 @@ async function updateManualCostsInTenant(
   if (!other.ok) return { ok: false as const, error: other.error };
   const [before] = await database.select().from(salesInvoices).where(eq(salesInvoices.id, invoiceId)).limit(1);
   if (!before) return { ok: false as const, error: "Invoice was not found." };
-  await database
+  const [updated] = await database
     .update(salesInvoices)
     .set({
       actualDeliveryExpense: actual.value,
       otherDirectExpenses: other.value,
+      recordVersion: sql`${salesInvoices.recordVersion} + 1`,
       updatedAt: new Date(),
     })
-    .where(eq(salesInvoices.id, invoiceId));
+    .where(and(eq(salesInvoices.id, invoiceId), eq(salesInvoices.recordVersion, input.expectedVersion)))
+    .returning();
+  if (!updated) return { ok: false as const, conflict: true, error: "Someone else saved this record. Reload it, keep your notes, and apply the change again." };
   await database.insert(auditEvents).values({
     actorId: session.userId,
     action: "update-manual-costs",
@@ -593,5 +643,10 @@ async function updateManualCostsInTenant(
     recordIds: [invoiceId],
     changedFields: ["actual_delivery_expense", "other_direct_expenses"],
   });
+  const { syncFinanceExceptions, supersedeApprovalIfMaterial } = await import("./finance/controls");
+  await supersedeApprovalIfMaterial(invoiceId, ["actual_delivery_expense", "other_direct_expenses"]);
+  await syncFinanceExceptions([invoiceId]);
+  const { noteChange } = await import("./ops/changes");
+  await noteChange("invoice", invoiceId, "costs", updated.recordVersion);
   return { ok: true as const };
 }

@@ -22,6 +22,12 @@ function secret() {
   return new TextEncoder().encode(process.env.AUTH_SECRET ?? "dev-only-plu-auth-secret-change-me");
 }
 
+function cookieSecure() {
+  if (process.env.AUTH_COOKIE_SECURE === "false") return false;
+  if (process.env.AUTH_COOKIE_SECURE === "true") return true;
+  return process.env.NODE_ENV === "production";
+}
+
 async function loadAccess(userId: string) {
   return sql<AccessRow[]>`select * from app_user_access(${userId}::uuid)`;
 }
@@ -105,14 +111,14 @@ export async function setSession(session: Session) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
   });
   if (session.organizationId) {
     jar.set("plu_org", session.organizationId, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
-      secure: process.env.NODE_ENV === "production",
+      secure: cookieSecure(),
     });
   } else {
     jar.delete("plu_org");

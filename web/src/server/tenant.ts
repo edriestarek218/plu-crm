@@ -27,6 +27,8 @@ export async function withTenant<T>(session: Session, fn: () => Promise<T>): Pro
   if (allowed.length === 0) throw new AccessError();
   return db.transaction(async (tx) => {
     await tx.execute(drizzleSql`select set_config('app.current_org', ${session.organizationId}, true)`);
+    const timeout = process.env.PLU_STATEMENT_TIMEOUT ?? "90s";
+    if (timeout !== "0") await tx.execute(drizzleSql`select set_config('statement_timeout', ${timeout}, true)`);
     return tenantStore.run({ organizationId: session.organizationId!, database: tx as unknown as Database }, fn);
   });
 }
