@@ -18,7 +18,7 @@ Job types in use are `finance.recalculate`, `finance.import`, and `finance.recon
 
 The interactive pool remains 10 connections. The worker sets its own pool maximum to 2 and disables its statement timeout. It does not hold the interactive pool after it exits.
 
-The event stream drops finance entities unless the session grant matches that entity. Unknown entity types are hidden.
+The event stream drops finance entities unless the session grant matches that entity. `external_order` and `operational_handover` require order or sales-operations read. Evidence and target events require evidence or target read. Unknown entity types are hidden. The worker's service session can also commit a queued `external_order_ref` import because that import uses `sales.orders:write`.
 
 ## Not in this design
 

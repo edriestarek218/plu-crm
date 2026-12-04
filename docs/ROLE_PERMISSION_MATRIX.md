@@ -32,7 +32,8 @@ Financial approval is `finance.approval:write`. Finance review without approval 
 | Manager | `department` on customers, leads, conversations, and tickets |
 | Sales | Assigned records, and customers in the same department where sales has customer write |
 | Employee | Assigned conversations, messages, and tickets. Assigned leads and customers where that is the only matching grant |
-| Finance | Invoice, cost, gross profit, exception, reconciliation, review, approval, analytics, and import grants. No CRM communication grants and no calculation-configuration grant |
+| Finance | Invoice, cost, gross profit, exception, reconciliation, review, approval, analytics, and import grants. Finance can read external order references. No CRM communication grants and no calculation-configuration grant |
+| Sales operations | Owner sees every sales record. Manager is limited to the department already used for leads. Sales and employees see references they created or leads assigned to them. Sales does not receive cost, gross profit, or target write |
 
 ## Seeded grants
 
@@ -66,6 +67,14 @@ Financial approval is `finance.approval:write`. Finance review without approval 
 | Messages | read, write | | read, write | | | read, write | read |
 | Tickets | read, write, assign, resolve, export, tenant | | read, write | | read, department | read, write, assign, resolve, tenant | read |
 | Notifications read | yes | | yes | | yes | yes | yes |
+| Sales operations read | yes | | yes | | yes | | yes |
+| Order references read | yes | yes | yes | | yes | | |
+| Order references write | yes | | yes | | | | |
+| Operational evidence read | yes | | yes | | yes | | |
+| Operational evidence write | yes | | yes | | yes | | |
+| Sales targets read | yes | | yes | | yes | | |
+| Sales targets write | yes | | | | | | |
+| Sales analytics read | yes | | | | | | |
 
 Empty cells are not granted. Finance and marketing still see the closed-workspace page on a communication URL.
 

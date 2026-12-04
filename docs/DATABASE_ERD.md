@@ -33,3 +33,5 @@ erDiagram
 `formulas.published_version_id` points at one `formula_versions` row. That pointer is application-enforced. The three live invoice expressions are reached only through it.
 
 Cross-department review is a query over `sales_invoices`, not a separate table. It does not write `exception_status`.
+
+Phase 09 adds `external_order_refs`, `operational_evidence`, `operational_handovers`, `sales_targets`, and `integration_outbox`. They belong to the organization. An order may point at a customer and a lead. It does not own inventory. The diagram for those tables is in `docs/integration/DATABASE_ERD.md`.

@@ -17,9 +17,30 @@ export type MetricCard = {
 };
 
 async function countBetween(table: string, start: Date, end: Date) {
+  return countColumn(table, "created_at", start, end);
+}
+
+async function countNamedStage(stageName: string, start: Date, end: Date) {
+  const rows = await currentDb().execute(sql`
+    select count(*)::int as n
+    from lead_stage_events e
+    join pipeline_stages s on s.id = e.to_stage_id
+    where e.organization_id = app_current_org()
+      and e.created_at >= ${start.toISOString()}::timestamptz
+      and e.created_at < ${end.toISOString()}::timestamptz
+      and lower(s.name) = ${stageName}
+  `);
+  const list = rows as unknown as { n: number }[];
+  return Number(list[0]?.n ?? 0);
+}
+
+async function countColumn(table: string, column: string, start: Date, end: Date, extra = "") {
   const rows = await currentDb().execute(sql`
     select count(*)::int as n from ${sql.raw(table)}
-    where organization_id = app_current_org() and created_at >= ${start.toISOString()}::timestamptz and created_at < ${end.toISOString()}::timestamptz
+    where organization_id = app_current_org()
+      and ${sql.raw(column)} >= ${start.toISOString()}::timestamptz
+      and ${sql.raw(column)} < ${end.toISOString()}::timestamptz
+      ${sql.raw(extra)}
   `);
   const list = rows as unknown as { n: number }[];
   return Number(list[0]?.n ?? 0);
@@ -112,6 +133,23 @@ export async function analyticsReport(session: Session, rangeKey: string) {
     }
     if (hasGrant(session, "crm.tasks", "read")) {
       cards.push(card("tasks.created", "Tasks created", "مهام جديدة", "Tasks created in the period. Overdue work on the home page is a current snapshot, not a historical trend.", await countBetween("tasks", current.start, current.end), await countBetween("tasks", previous.start, previous.end), "/crm/tasks", await series("tasks", current, zone), true));
+      cards.push(card("tasks.completed", "Tasks completed", "مهام مكتملة", "Tasks whose completion timestamp falls in the period. This is not a performance score.", await countColumn("tasks", "completed_at", current.start, current.end), await countColumn("tasks", "completed_at", previous.start, previous.end), "/crm/tasks", []));
+    }
+    if (hasGrant(session, "crm.followups", "read")) {
+      cards.push(card("followups.completed", "Follow-ups completed", "متابعات مكتملة", "Follow-ups whose completion timestamp falls in the period.", await countColumn("follow_ups", "completed_at", current.start, current.end), await countColumn("follow_ups", "completed_at", previous.start, previous.end), "/crm/follow-ups", []));
+    }
+    if (hasGrant(session, "crm.leads", "read")) {
+      cards.push(card("leads.transitions", "Stage transitions", "انتقالات المرحلة", "Lead stage events recorded in the period. Activity is not an approved score.", await countBetween("lead_stage_events", current.start, current.end), await countBetween("lead_stage_events", previous.start, previous.end), "/crm/leads", []));
+      const won = await countNamedStage("won", current.start, current.end);
+      const lost = await countNamedStage("lost", current.start, current.end);
+      cards.push(card("leads.won", "Won", "فوز", "Moves into a pipeline stage named Won. The count stays zero when that stage does not exist.", won, null, "/crm/leads", []));
+      cards.push(card("leads.lost", "Lost", "خسارة", "Moves into a pipeline stage named Lost. The count stays zero when that stage does not exist.", lost, null, "/crm/leads", []));
+    }
+    if (hasGrant(session, "sales.orders", "read")) {
+      cards.push(card("orders.references", "Order references", "مراجع الطلبات", "External order references recorded in the period. This is not recognized revenue and does not confirm inventory.", await countBetween("external_order_refs", current.start, current.end), await countBetween("external_order_refs", previous.start, previous.end), "/sales/orders", []));
+    }
+    if (hasGrant(session, "sales.evidence", "read")) {
+      cards.push(card("sales.evidence", "Operational evidence", "أدلة تشغيلية", "Evidence rows whose event time falls in the period. Counts are not KPI scores.", await countColumn("operational_evidence", "occurred_at", current.start, current.end), await countColumn("operational_evidence", "occurred_at", previous.start, previous.end), "/sales/evidence", []));
     }
     if (hasGrant(session, "finance.analytics", "read")) {
       const finance = await financeCards(current, previous, zone);

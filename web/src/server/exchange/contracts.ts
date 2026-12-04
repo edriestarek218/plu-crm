@@ -19,6 +19,7 @@ export const DATASET_CONTRACTS: DatasetContract[] = [
   { key: "conversation", label: "Conversations", enabled: true, identity: ["id"], identitySets: [["id"], ["business_number"]] },
   { key: "message", label: "Recorded messages", enabled: true, identity: ["external_ref"], identitySets: [["id"], ["external_ref"]] },
   { key: "ticket", label: "Tickets", enabled: true, identity: ["id"], identitySets: [["id"], ["ticket_number"]] },
+  { key: "external_order_ref", label: "External order references", enabled: true, identity: ["source_system", "external_order_id"] },
   { key: "external_order", label: "External orders", enabled: false, identity: [] },
   { key: "external_invoice", label: "External invoices", enabled: false, identity: [] },
   { key: "invoice_line", label: "Invoice line items", enabled: false, identity: [] },

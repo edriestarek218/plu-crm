@@ -19,6 +19,7 @@ const CAPABILITIES: Record<string, DatasetCapabilities> = {
   conversation: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
   message: { customFields: false, calculations: false, import: true, export: true, operationalEdit: true },
   ticket: { customFields: true, calculations: false, import: true, export: true, operationalEdit: true },
+  external_order_ref: { customFields: false, calculations: false, import: true, export: true, operationalEdit: true },
 };
 
 const UNSUPPORTED: DatasetCapabilities = {

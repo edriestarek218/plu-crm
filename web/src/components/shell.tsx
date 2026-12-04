@@ -196,6 +196,13 @@ function crumbsFor(pathname: string, links: ShellLink[]) {
       { href: "/exchange", label: "Data exchange" },
     ];
   }
+  if (pathname.startsWith("/sales")) {
+    return [
+      { href: "/", label: "Dashboard" },
+      { href: "/sales", label: "Sales" },
+      { href: pathname, label: pathname === "/sales" ? "Overview" : "Workspace" },
+    ];
+  }
   if (pathname.startsWith("/finance")) {
     return [
       { href: "/", label: "Dashboard" },

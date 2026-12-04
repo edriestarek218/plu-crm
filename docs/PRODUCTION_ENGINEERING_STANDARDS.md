@@ -74,3 +74,5 @@ The required design point is 15 active employees. The database waves in the load
 ## Permanent policy
 
 A new page uses the shared tenant transaction, the shared pool, server-side grants, record versions on mutable records, idempotency on creates that can be retried, a change event after a successful write, and the shared submit control. It does not add a second cache library, a private connection pool, or a broadcast of confidential fields.
+
+Sales operations uses that same path. Order-reference intake is limited to 60 saves per user per minute. Exchange imports of those references skip that personal limit because the import is already an authorized job, and they still use idempotency. Confirmation of an order is stored only when the caller marks the response authoritative. Cost and gross profit stay off the sales pages and off the outbox payload.

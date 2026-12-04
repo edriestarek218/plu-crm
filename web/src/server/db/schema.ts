@@ -1325,6 +1325,118 @@ export const financeApprovals = pgTable(
   ],
 );
 
+export const externalOrderRefs = pgTable(
+  "external_order_refs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    sourceSystem: text("source_system").notNull(),
+    externalOrderId: text("external_order_id").notNull(),
+    customerId: uuid("customer_id"),
+    leadId: uuid("lead_id"),
+    department: text("department").notNull().default(""),
+    orderDate: date("order_date"),
+    authorizedValue: numeric("authorized_value", { precision: 18, scale: 4 }),
+    orderStatus: text("order_status").notNull().default("requested"),
+    executionStatus: text("execution_status").notNull().default(""),
+    invoiceReference: text("invoice_reference").notNull().default(""),
+    sourceVersion: text("source_version").notNull().default(""),
+    authoritative: boolean("authoritative").notNull().default(false),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    createdBy: uuid("created_by"),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("external_order_refs_identity").on(table.organizationId, table.sourceSystem, table.externalOrderId),
+    index("external_order_refs_lead").on(table.organizationId, table.leadId),
+    index("external_order_refs_customer").on(table.organizationId, table.customerId),
+    index("external_order_refs_department").on(table.organizationId, table.department),
+  ],
+);
+
+export const operationalEvidence = pgTable(
+  "operational_evidence",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    department: text("department").notNull().default(""),
+    employeeId: uuid("employee_id"),
+    customerId: uuid("customer_id"),
+    leadId: uuid("lead_id"),
+    externalOrderRefId: uuid("external_order_ref_id"),
+    evidenceType: text("evidence_type").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+    notes: text("notes").notNull().default(""),
+    reviewerId: uuid("reviewer_id"),
+    reviewOutcome: text("review_outcome").notNull().default(""),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("operational_evidence_lookup").on(table.organizationId, table.department, table.occurredAt)],
+);
+
+export const operationalHandovers = pgTable(
+  "operational_handovers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    department: text("department").notNull().default(""),
+    leadId: uuid("lead_id"),
+    externalOrderRefId: uuid("external_order_ref_id"),
+    handoverStatus: text("handover_status").notNull().default("pending"),
+    evidenceNote: text("evidence_note").notNull().default(""),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    actorId: uuid("actor_id"),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("operational_handovers_status").on(table.organizationId, table.handoverStatus)],
+);
+
+export const salesTargets = pgTable(
+  "sales_targets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    scope: text("scope").notNull(),
+    employeeId: uuid("employee_id"),
+    department: text("department").notNull().default(""),
+    periodLabel: text("period_label").notNull(),
+    targetType: text("target_type").notNull(),
+    targetValue: numeric("target_value", { precision: 18, scale: 4 }).notNull(),
+    version: integer("version").notNull().default(1),
+    status: text("status").notNull().default("draft"),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sales_targets_version").on(table.organizationId, table.scope, table.department, table.periodLabel, table.targetType, table.version, table.employeeId),
+  ],
+);
+
+export const integrationOutbox = pgTable(
+  "integration_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    eventType: text("event_type").notNull(),
+    sourceApplication: text("source_application").notNull().default("plu"),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    entityVersion: integer("entity_version").notNull(),
+    correlationId: text("correlation_id").notNull(),
+    dedupKey: text("dedup_key").notNull(),
+    payload: jsonb("payload").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("integration_outbox_dedup").on(table.organizationId, table.dedupKey)],
+);
+
 export const auditEvents = pgTable("audit_events", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").default(sql`app_current_org()`).references(() => organizations.id),

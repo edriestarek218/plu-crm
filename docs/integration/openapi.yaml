@@ -1,0 +1,132 @@
+openapi: 3.0.3
+info:
+  title: PLU integration
+  version: 0.9.0
+  description: |
+    Version 0.9. Cookie session is implemented for the two operations below.
+    Bearer tokens, product, price, stock, payment, and cost routes are proposed
+    and are not implemented. Server actions are not part of this API.
+servers:
+  - url: http://127.0.0.1:3000
+paths:
+  /api/integration/v1/customers:
+    get:
+      summary: Match a customer
+      x-implementation: implemented
+      parameters:
+        - in: query
+          name: externalSource
+          schema: { type: string }
+        - in: query
+          name: externalId
+          schema: { type: string }
+        - in: query
+          name: displayName
+          schema: { type: string }
+      responses:
+        "200":
+          description: exact, name, ambiguous, or none. ambiguous and none do not return a customer to merge.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: { type: string, enum: [exact, name, ambiguous, none] }
+                  customerId: { type: string, nullable: true }
+        "401":
+          description: No session
+        "403":
+          description: Missing customer or order read
+  /api/integration/v1/orders:
+    post:
+      summary: Record an external order reference
+      x-implementation: implemented
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceSystem, externalOrderId]
+              properties:
+                sourceSystem: { type: string }
+                externalOrderId: { type: string }
+                department: { type: string }
+                customerId: { type: string }
+                confirmCustomerId: { type: string }
+                externalCustomerSource: { type: string }
+                externalCustomerId: { type: string }
+                customerName: { type: string }
+                leadId: { type: string }
+                orderDate: { type: string, format: date }
+                authorizedValue: { type: string }
+                orderStatus: { type: string, enum: [requested, acknowledged, confirmed, cancelled] }
+                executionStatus: { type: string }
+                invoiceReference: { type: string }
+                sourceVersion: { type: string }
+                authoritative: { type: boolean }
+                expectedVersion: { type: integer }
+                correlationId: { type: string }
+      responses:
+        "201":
+          description: Created or updated
+        "200":
+          description: Idempotent replay
+        "401":
+          description: No session
+        "403":
+          description: Missing sales.orders write
+        "409":
+          description: Validation, ambiguous customer, or version conflict
+  /api/integration/v1/products:
+    get:
+      summary: Product catalog
+      x-implementation: proposed
+      responses:
+        "501":
+          description: Not implemented
+  /api/integration/v1/prices:
+    get:
+      summary: Price list
+      x-implementation: proposed
+      responses:
+        "501":
+          description: Not implemented
+  /api/integration/v1/stock:
+    get:
+      summary: Stock position
+      x-implementation: proposed
+      responses:
+        "501":
+          description: Not implemented
+  /api/integration/v1/payments:
+    post:
+      summary: Payment status
+      x-implementation: proposed
+      responses:
+        "501":
+          description: Not implemented
+  /api/integration/v1/costs:
+    post:
+      summary: Authoritative actual costs
+      x-implementation: proposed
+      responses:
+        "501":
+          description: Not implemented
+components:
+  securitySchemes:
+    cookieSession:
+      type: apiKey
+      in: cookie
+      name: plu_session
+      description: Implemented. JWT plus auth_sessions. Grants come from the database.
+    bearer:
+      type: http
+      scheme: bearer
+      description: Proposed. Not implemented.
+security:
+  - cookieSession: []

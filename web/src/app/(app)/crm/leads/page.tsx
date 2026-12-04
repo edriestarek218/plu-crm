@@ -17,7 +17,7 @@ const LEAD_COLUMNS = [
   { key: "estimated_value", label: "Estimated value" },
 ] as const;
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; pipeline?: string; page?: string; archived?: string; error?: string; saved?: string }> }) {
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; pipeline?: string; department?: string; page?: string; archived?: string; error?: string; saved?: string }> }) {
   const session = await getSession();
   if (!session) redirect("/login");
   const params = await searchParams;
@@ -39,6 +39,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <label className="grid gap-1 text-sm">Search<input name="q" defaultValue={query.q ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
         <label className="grid gap-1 text-sm">Status
           <select name="status" defaultValue={query.status ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">All</option><option value="open">Open</option><option value="won">Won</option><option value="lost">Lost</option></select>
+        </label>
+        <label className="grid gap-1 text-sm">Department
+          <select name="department" defaultValue={query.department ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">All</option>{choices.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
         </label>
         <label className="grid gap-1 text-sm">Pipeline
           <select name="pipeline" defaultValue={query.pipeline ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">All</option>{choices.pipelines.map((pipeline) => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}</select>

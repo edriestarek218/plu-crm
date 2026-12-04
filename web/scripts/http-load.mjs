@@ -13,6 +13,8 @@ const secret = new TextEncoder().encode(process.env.AUTH_SECRET ?? "dev-only-plu
 const port = 3101;
 const base = `http://127.0.0.1:${port}`;
 const levels = [1, 5, 10, 15, 30, 50];
+const phase09 = process.argv.includes("--phase09");
+const soakMinutes = Number(process.argv.find((arg) => arg.startsWith("--soak-minutes="))?.split("=")[1] ?? "0");
 const pathsByRole = {
   finance: ["/finance", "/finance/invoices", "/finance/exceptions", "/finance/reports", "/finance/signoff", "/finance/chocolate"],
   sales: ["/", "/crm/customers", "/crm/leads", "/analytics"],
@@ -20,6 +22,12 @@ const pathsByRole = {
   manager: ["/", "/crm/customers", "/analytics"],
   employee: ["/", "/crm/tasks"],
 };
+if (phase09) {
+  pathsByRole.sales = ["/", "/crm/customers", "/crm/leads", "/analytics", "/sales", "/sales/orders", "/sales/evidence", "/sales/handover", "/sales/targets"];
+  pathsByRole.manager = ["/", "/crm/customers", "/analytics", "/sales", "/sales/orders", "/sales/evidence"];
+  pathsByRole.employee = ["/", "/crm/tasks", "/sales"];
+  pathsByRole.finance = ["/finance", "/finance/invoices", "/finance/exceptions", "/finance/reports", "/sales/orders"];
+}
 const rolePlan = [
   "finance", "sales", "customer_support", "manager", "employee",
 ];
@@ -226,7 +234,7 @@ async function main() {
     throw new Error("The production server did not become ready.");
   }
   const results = [];
-  const selectedLevels = process.argv.includes("--mixed-only") ? [] : levels;
+  const selectedLevels = process.argv.includes("--mixed-only") || soakMinutes > 0 ? [] : levels;
   for (const users of selectedLevels) {
     const before = sampleServer(server.pid);
     const databaseBefore = await sampleDatabase();
@@ -245,19 +253,69 @@ async function main() {
     });
     console.log(JSON.stringify({ users, requests: report.requests, errors: report.errors, p50: report.p50, p95: report.p95, p99: report.p99 }));
   }
-  const workerStarted = Date.now();
-  const worker = spawn("npx", ["tsx", "src/scripts/worker.ts"], {
-    cwd: process.cwd(),
-    shell: true,
-    env: { ...process.env, DATABASE_URL: databaseUrl, PLU_POOL_MAX: "2", PLU_STATEMENT_TIMEOUT: "0" },
-  });
+  let mutations = null;
+  if (phase09 && soakMinutes === 0 && !process.argv.includes("--mixed-only")) {
+    const writers = sessions.filter((session) => session.role === "sales").slice(0, 15);
+    const samples = [];
+    const errors = [];
+    const started = performance.now();
+    await Promise.all(writers.map(async (user, index) => {
+      for (let n = 0; n < 8; n += 1) {
+        const mark = performance.now();
+        const externalOrderId = `LOAD-${index}-${n}-${Date.now()}`;
+        try {
+          const response = await fetch(`${base}/api/integration/v1/orders`, {
+            method: "POST",
+            headers: { cookie: user.cookie, "content-type": "application/json", "Idempotency-Key": externalOrderId },
+            body: JSON.stringify({ sourceSystem: "load", externalOrderId, department: "Flowers" }),
+            signal: AbortSignal.timeout(15000),
+          });
+          await response.arrayBuffer();
+          samples.push(performance.now() - mark);
+          if (response.status >= 400) errors.push({ status: response.status });
+        } catch (error) {
+          samples.push(performance.now() - mark);
+          errors.push({ error: error instanceof Error ? error.message : "request failed" });
+        }
+      }
+    }));
+    mutations = { ...summarize(samples, errors, performance.now() - started), writers: writers.length };
+    console.log(JSON.stringify({ mutations: true, requests: mutations.requests, errors: mutations.errors, p50: mutations.p50, p95: mutations.p95, p99: mutations.p99 }));
+  }
+  let soak = null;
+  if (soakMinutes > 0) {
+    const started = performance.now();
+    const deadline = Date.now() + soakMinutes * 60 * 1000;
+    const users = sessions.slice(0, 15);
+    const windows = [];
+    while (Date.now() < deadline) {
+      const remaining = Math.max(1, Math.round((deadline - Date.now()) / 1000));
+      const window = await runLevel(users, Math.min(60, remaining));
+      const database = await sampleDatabase();
+      const row = { requests: window.requests, errors: window.errors, p50: window.p50, p95: window.p95, p99: window.p99, connections: database.connections, locksWaiting: database.locksWaiting, sessionsWaiting: database.sessionsWaiting };
+      windows.push(row);
+      console.log(JSON.stringify({ soakWindow: windows.length, ...row }));
+    }
+    soak = { minutes: soakMinutes, windows, elapsedMs: performance.now() - started, database: await sampleDatabase() };
+  }
+  let mixed = null;
+  let workerCode = null;
   let workerLog = "";
-  worker.stdout?.on("data", (chunk) => { workerLog += String(chunk); });
-  worker.stderr?.on("data", (chunk) => { workerLog += String(chunk); });
-  const workerDone = waitForExit(worker);
-  const mixed = await runLevel(sessions.slice(0, 15), 20);
-  const workerCode = await workerDone;
-  const mixedDatabase = await sampleDatabase();
+  let mixedDatabase = null;
+  const workerStarted = Date.now();
+  if (soakMinutes === 0) {
+    const worker = spawn("npx", ["tsx", "src/scripts/worker.ts"], {
+      cwd: process.cwd(),
+      shell: true,
+      env: { ...process.env, DATABASE_URL: databaseUrl, PLU_POOL_MAX: "2", PLU_STATEMENT_TIMEOUT: "0" },
+    });
+    worker.stdout?.on("data", (chunk) => { workerLog += String(chunk); });
+    worker.stderr?.on("data", (chunk) => { workerLog += String(chunk); });
+    const workerDone = waitForExit(worker);
+    mixed = await runLevel(sessions.slice(0, 15), 20);
+    workerCode = await workerDone;
+    mixedDatabase = await sampleDatabase();
+  }
   const output = {
     measuredAt: new Date().toISOString(),
     host: { cpus: os.cpus().length, memoryBytes: os.totalmem(), platform: os.platform() },
@@ -265,9 +323,12 @@ async function main() {
     invoicesAddedForLoad: 4000,
     accounts: sessions.length,
     levels: results,
-    mixed: { ...mixed, workerExit: workerCode, workerMs: Date.now() - workerStarted, workerLog: workerLog.slice(-2000), database: mixedDatabase },
+    mixed: mixed ? { ...mixed, workerExit: workerCode, workerMs: Date.now() - workerStarted, workerLog: workerLog.slice(-2000), database: mixedDatabase } : null,
+    mutations,
+    soak,
+    readPaths: phase09 ? "phase09" : "phase07",
   };
-  const fileName = process.argv.includes("--mixed-only") ? "phase07-http-load-mixed.json" : "phase07-http-load.json";
+  const fileName = soakMinutes > 0 ? "phase09-http-load-soak.json" : process.argv.includes("--mixed-only") ? "phase07-http-load-mixed.json" : phase09 ? "phase09-http-load.json" : "phase07-http-load.json";
   await writeFile(new URL(`../../docs/${fileName}`, import.meta.url), JSON.stringify(output, null, 2));
   if (process.platform === "win32" && server.pid) {
     spawn("taskkill", ["/pid", String(server.pid), "/T", "/F"], { shell: true, stdio: "ignore" });

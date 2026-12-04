@@ -16,7 +16,7 @@ export async function executeClaimedJob(job: ClaimedJob) {
     roles: [],
     organizationName: null,
     synthetic: false,
-    grants: ["import:commit", "finance.invoices:import", "finance.reconciliation:write", "formula:publish", "finance.calculations:configure", "finance.invoices:read"],
+    grants: ["import:commit", "finance.invoices:import", "finance.reconciliation:write", "formula:publish", "finance.calculations:configure", "finance.invoices:read", "sales.orders:read", "sales.orders:write"],
   } as Session;
   await renewLease(job.organization_id, job.id, fence);
   const beat = setInterval(() => {

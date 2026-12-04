@@ -1,0 +1,194 @@
+{
+  "measuredAt": "2026-12-04T16:13:17.182Z",
+  "host": {
+    "cpus": 12,
+    "memoryBytes": 16934563840,
+    "platform": "win32"
+  },
+  "database": "plu_load",
+  "invoicesAddedForLoad": 4000,
+  "accounts": 50,
+  "levels": [
+    {
+      "users": 1,
+      "requests": 139,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15063.064600000002,
+      "throughputPerSecond": 9.2,
+      "p50": 66.8,
+      "p95": 277.8,
+      "p99": 725,
+      "databaseBefore": {
+        "connections": 1,
+        "sessionsWaiting": 0,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 3,
+        "sessionsWaiting": 2,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9871360,
+      "serverWorkingSetAfter": 9871360,
+      "serverCpuSecondsBefore": 0.046875,
+      "serverCpuSecondsAfter": 0.046875
+    },
+    {
+      "users": 5,
+      "requests": 170,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15298.939299999998,
+      "throughputPerSecond": 11.1,
+      "p50": 386.1,
+      "p95": 1000.9,
+      "p99": 1254.5,
+      "databaseBefore": {
+        "connections": 3,
+        "sessionsWaiting": 2,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9871360,
+      "serverWorkingSetAfter": 9830400,
+      "serverCpuSecondsBefore": 0.046875,
+      "serverCpuSecondsAfter": 0.046875
+    },
+    {
+      "users": 10,
+      "requests": 251,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15206.551899999991,
+      "throughputPerSecond": 16.5,
+      "p50": 499.1,
+      "p95": 1273.7,
+      "p99": 1940.1,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9830400,
+      "serverWorkingSetAfter": 9830400,
+      "serverCpuSecondsBefore": 0.046875,
+      "serverCpuSecondsAfter": 0.046875
+    },
+    {
+      "users": 15,
+      "requests": 518,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 15303.676500000001,
+      "throughputPerSecond": 33.8,
+      "p50": 391.2,
+      "p95": 756.3,
+      "p99": 894,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9830400,
+      "serverWorkingSetAfter": 9830400,
+      "serverCpuSecondsBefore": 0.046875,
+      "serverCpuSecondsAfter": 0.046875
+    },
+    {
+      "users": 30,
+      "requests": 786,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 20410.2926,
+      "throughputPerSecond": 38.5,
+      "p50": 705.4,
+      "p95": 1349,
+      "p99": 1539.3,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9830400,
+      "serverWorkingSetAfter": 9830400,
+      "serverCpuSecondsBefore": 0.046875,
+      "serverCpuSecondsAfter": 0.046875
+    },
+    {
+      "users": 50,
+      "requests": 781,
+      "errors": 0,
+      "errorSample": [],
+      "elapsedMs": 20763.820000000007,
+      "throughputPerSecond": 37.6,
+      "p50": 1200,
+      "p95": 2185.8,
+      "p99": 2539.5,
+      "databaseBefore": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "databaseAfter": {
+        "connections": 11,
+        "sessionsWaiting": 10,
+        "locksWaiting": 0
+      },
+      "serverWorkingSetBefore": 9830400,
+      "serverWorkingSetAfter": 9830400,
+      "serverCpuSecondsBefore": 0.046875,
+      "serverCpuSecondsAfter": 0.046875
+    }
+  ],
+  "mixed": {
+    "requests": 732,
+    "errors": 0,
+    "errorSample": [],
+    "elapsedMs": 20190.893100000016,
+    "throughputPerSecond": 36.3,
+    "p50": 357.1,
+    "p95": 734.8,
+    "p99": 810.6,
+    "workerExit": 0,
+    "workerMs": 59684,
+    "workerLog": "npm warn Unknown env config \"devdir\". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.\n{\"processed\":1,\"pool\":\"worker\",\"max\":2,\"listener\":true}\n",
+    "database": {
+      "connections": 1,
+      "sessionsWaiting": 0,
+      "locksWaiting": 0
+    }
+  },
+  "mutations": {
+    "requests": 80,
+    "errors": 0,
+    "errorSample": [],
+    "elapsedMs": 1487.0993999999919,
+    "throughputPerSecond": 53.8,
+    "p50": 155.6,
+    "p95": 370.3,
+    "p99": 404.7,
+    "writers": 10
+  },
+  "soak": null,
+  "readPaths": "phase09"
+}

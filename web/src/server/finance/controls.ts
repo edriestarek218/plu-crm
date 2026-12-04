@@ -28,6 +28,8 @@ export function eventVisible(grants: string[], entityType: string) {
   if (entityType === "finance_exception") return grant("finance.exceptions");
   if (entityType === "reconciliation") return grant("finance.reconciliation");
   if (entityType === "finance_approval") return grant("finance.approval", "write") || grant("finance.review", "write");
+  if (entityType === "external_order" || entityType === "operational_handover") return grant("sales.orders") || grant("sales.operations");
+  if (entityType === "operational_evidence" || entityType === "sales_target") return grant("sales.evidence") || grant("sales.targets");
   return false;
 }
 

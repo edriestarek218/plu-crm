@@ -127,6 +127,7 @@ export async function stageExchangeImport(session: Session, profileId: string, f
     if (datasetKey === "lead" && !hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
     if (datasetKey === "task" && !hasGrant(session, "crm.tasks", "write")) return { ok: false as const, error: "Forbidden" };
     if (datasetKey === "follow_up" && !hasGrant(session, "crm.followups", "write")) return { ok: false as const, error: "Forbidden" };
+    if (datasetKey === "external_order_ref" && !hasGrant(session, "sales.orders", "write")) return { ok: false as const, error: "Forbidden" };
     if (!importableDatasetKeys().includes(datasetKey) || !datasetCapabilities(datasetKey).import) return { ok: false as const, error: "That dataset is not available for import." };
     void writeGrant;
     await currentDb().delete(exchangeJobRows).where(sql`job_id in (select id from exchange_jobs where status = 'preview' and created_at < now() - interval '24 hours')`);
@@ -138,7 +139,9 @@ export async function stageExchangeImport(session: Session, profileId: string, f
       ? await prepareRows(loaded.profile, loaded.mappings, table.rows)
       : financeDataset
         ? await (await import("../finance/exchange")).prepareFinanceRows(loaded.profile, loaded.mappings, table.rows)
-        : await (await import("../crm/exchange")).prepareCrmRows(loaded.profile, loaded.mappings, table.rows);
+        : loaded.profile.datasetKey === "external_order_ref"
+          ? await (await import("../sales/exchange")).prepareOrderRows(loaded.profile, loaded.mappings, table.rows)
+          : await (await import("../crm/exchange")).prepareCrmRows(loaded.profile, loaded.mappings, table.rows);
     const summary = summarize(prepared);
     const [job] = await currentDb().insert(exchangeJobs).values({
       datasetKey: loaded.profile.datasetKey,
@@ -207,7 +210,8 @@ export async function confirmExchangeImport(session: Session, jobId: string, ide
       || (claimed.datasetKey === "contact" && !hasGrant(session, "crm.contacts", "write"))
       || (claimed.datasetKey === "lead" && !hasGrant(session, "crm.leads", "write"))
       || (claimed.datasetKey === "task" && !hasGrant(session, "crm.tasks", "write"))
-      || (claimed.datasetKey === "follow_up" && !hasGrant(session, "crm.followups", "write"));
+      || (claimed.datasetKey === "follow_up" && !hasGrant(session, "crm.followups", "write"))
+      || (claimed.datasetKey === "external_order_ref" && !hasGrant(session, "sales.orders", "write"));
     if (denied) {
       await currentDb().update(exchangeJobs).set({ status: existing.status }).where(eq(exchangeJobs.id, jobId));
       return { ok: false as const, error: "Forbidden" };
@@ -226,7 +230,9 @@ export async function confirmExchangeImport(session: Session, jobId: string, ide
         ? await writeInvoice(session, values, row.action)
         : claimed.datasetKey === "chocolate_sales_line" || claimed.datasetKey === "expected_invoice"
           ? await (await import("../finance/exchange")).writeFinanceRow(session, claimed.datasetKey, values, row.action)
-          : await (await import("../crm/exchange")).writeCrmRow(session, claimed.datasetKey, values, row.action);
+          : claimed.datasetKey === "external_order_ref"
+            ? await (await import("../sales/exchange")).writeOrderRow(session, values)
+            : await (await import("../crm/exchange")).writeCrmRow(session, claimed.datasetKey, values, row.action);
       touched.push(recordId);
       Object.keys(values).forEach((key) => changed.add(key));
     }
@@ -552,6 +558,7 @@ export async function templateCsv(datasetKey = "sales_invoice") {
   if (datasetKey === "message") return "Conversation ID,Direction,Body,External reference";
   if (datasetKey === "chocolate_sales_line") return "Invoice Number,Lead ID,Product Name,Quantity,Net Sales EGP,Salesperson";
   if (datasetKey === "expected_invoice") return "Invoice,Lead ID,Department,Salesperson,Sales Value,Manager Approval (Legacy — not required),Ossos Match Count";
+  if (datasetKey === "external_order_ref") return "Source system,External order ID,Department,Order date,Authorized value,Order status,Execution status,Invoice reference,Source version,Authoritative";
   return ["Department", ...Object.keys(HEADER_TO_FIELD)].join(",");
 }
 
