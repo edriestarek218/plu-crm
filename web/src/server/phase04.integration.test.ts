@@ -1,3 +1,4 @@
+import { technicalSession } from "@/test/technical-session";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -128,7 +129,7 @@ it("creates a customer once, a lead, a stage change, a task, and two follow-ups"
     const [existing] = await currentDb().select().from(datasets).where(eq(datasets.key, "contact")).limit(1);
     if (!existing) await currentDb().insert(datasets).values({ key: "contact", name: "Contacts" });
   });
-  const field = await createField(owner, { datasetKey: "contact", key: `nickname${Date.now()}`, label: "Nickname", dataType: "text", sourceKind: "manual", description: "" });
+  const field = await createField(technicalSession(owner), { datasetKey: "contact", key: `nickname${Date.now()}`, label: "Nickname", dataType: "text", sourceKind: "manual", description: "" });
   expect(field.ok ? "ok" : field.error).toBe("ok");
   if (!field.ok || !contact.ok) return;
   expect((await saveContactCustom(owner, contact.id, field.id, "Huda")).ok).toBe(true);
@@ -142,7 +143,7 @@ it("creates a customer once, a lead, a stage change, a task, and two follow-ups"
     const [existing] = await currentDb().select().from(datasets).where(eq(datasets.key, "lead")).limit(1);
     if (!existing) await currentDb().insert(datasets).values({ key: "lead", name: "Leads" });
   });
-  const leadField = await createField(owner, { datasetKey: "lead", key: `occasion${Date.now()}`, label: "Occasion", dataType: "text", sourceKind: "manual", description: "" });
+  const leadField = await createField(technicalSession(owner), { datasetKey: "lead", key: `occasion${Date.now()}`, label: "Occasion", dataType: "text", sourceKind: "manual", description: "" });
   expect(leadField.ok ? "ok" : leadField.error).toBe("ok");
   if (!leadField.ok) return;
   expect((await saveLeadCustom(owner, first.id, leadField.id, "Wedding")).ok).toBe(true);

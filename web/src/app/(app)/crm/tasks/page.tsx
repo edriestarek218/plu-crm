@@ -7,11 +7,11 @@ import { listTasks } from "@/server/crm/work";
 
 const VIEWS = [["open", "Open"], ["mine", "Mine"], ["today", "Today"], ["upcoming", "Upcoming"], ["overdue", "Overdue"], ["done", "Completed"]] as const;
 
-export default async function TasksPage({ searchParams }: { searchParams: Promise<{ view?: string; error?: string }> }) {
+export default async function TasksPage({ searchParams }: { searchParams: Promise<{ view?: string; assigned?: string; error?: string }> }) {
   const session = await getSession();
   if (!session) redirect("/login");
   const params = await searchParams;
-  const listed = await listTasks(session, { view: params.view });
+  const listed = await listTasks(session, { view: params.view, assigned: params.assigned });
   if (!listed) redirect("/denied");
   return (
     <main className="mx-auto max-w-4xl">
@@ -21,7 +21,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       {hasGrant(session, "crm.tasks", "export") ? <p className="mt-3 text-sm"><a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tasks/export">Export CSV</a></p> : null}
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       <nav className="mt-4 flex flex-wrap gap-3 text-sm" aria-label="Task views">
-        {VIEWS.map(([key, label]) => <a key={key} className={params.view === key || (!params.view && key === "open") ? "text-leaf underline" : "text-ink/70"} href={`/crm/tasks?view=${key}`}>{label}</a>)}
+        {VIEWS.map(([key, label]) => <a key={key} className={params.view === key || (!params.view && key === "open") ? "text-leaf underline" : "text-ink/70"} href={`/crm/tasks?view=${key}${params.assigned ? `&assigned=${encodeURIComponent(params.assigned)}` : ""}`}>{label}</a>)}
       </nav>
       <ul className="mt-6 grid gap-3">
         {listed.rows.map(({ task, customerName, leadTitle }) => (

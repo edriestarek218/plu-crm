@@ -1,3 +1,4 @@
+import { openWorkspace, signOut } from "./workspace";
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -16,9 +17,9 @@ test("owner manages a customer and a contact, and other roles stay outside", asy
   await mkdir(shots, { recursive: true });
   const name = `Review Guest ${Date.now().toString().slice(-6)}`;
   await signIn(page, "owner@plu.local", "owner-plu-dev");
-  await page.getByRole("link", { name: "Customers", exact: true }).click();
+  await openWorkspace(page,"Customers");
   await expect(page.getByRole("heading", { name: "Customers" })).toBeVisible();
-  await page.getByRole("link", { name: "Create customer" }).click();
+  await page.getByRole("button", { name: "Create customer" }).click();
   await page.getByLabel("Display name").fill(name);
   await page.getByRole("textbox", { name: "Phone", exact: true }).fill("+966 55 000 1122");
   await page.getByRole("button", { name: "Create customer" }).click();
@@ -33,7 +34,7 @@ test("owner manages a customer and a contact, and other roles stay outside", asy
   await expect(page.getByRole("heading", { name: "Guest desk" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase04a-profile-desktop.png"), fullPage: true });
 
-  await page.getByRole("link", { name: "Customers", exact: true }).first().click();
+  await openWorkspace(page,"Customers");
   await page.getByLabel("Search").fill(name);
   await page.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByRole("cell", { name })).toBeVisible();
@@ -51,12 +52,12 @@ test("owner manages a customer and a contact, and other roles stay outside", asy
   await expect(page.getByRole("cell", { name: "Guest desk" }).first()).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase04a-contacts.png"), fullPage: true });
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, "sales@plu.local", "sales-plu-dev");
   await page.goto(profile);
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, "finance@plu.local", "finance-plu-dev");
   await page.goto("/crm/customers");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();

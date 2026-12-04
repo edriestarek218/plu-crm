@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import Decimal from "decimal.js";
-import { isOwner, type Session } from "./access";
+import { canManageStudio, type Session } from "./access";
 import { supportsCalculations } from "./datasets/capabilities";
 import { createCalculatedField } from "./columns";
 import { currentDb, withTenant } from "./tenant";
@@ -86,7 +86,7 @@ async function recordEvent(formulaId: string | null, actorId: string, action: st
 }
 
 export async function runTestsForFormula(session: Session, formulaKey: string, draftExpression?: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, () => runTestsForFormulaInner(formulaKey, draftExpression));
 }
 
@@ -164,7 +164,7 @@ async function publishedExpression(versionId: string | null) {
 }
 
 export async function saveDraft(session: Session, formulaKey: string, expression: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, () => saveDraftInner(session, formulaKey, expression));
 }
 
@@ -202,7 +202,7 @@ async function saveDraftInner(session: Session, formulaKey: string, expression: 
 }
 
 export async function publishFormula(session: Session, formulaKey: string, versionId: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, () => publishFormulaInner(session, formulaKey, versionId));
 }
 
@@ -245,7 +245,7 @@ async function publishFormulaInner(session: Session, formulaKey: string, version
 }
 
 export async function approveFormula(session: Session, formulaKey: string, versionId: string, note: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [version] = await currentDb().select().from(formulaVersions).where(eq(formulaVersions.id, versionId)).limit(1);
     if (!version || version.status !== "draft") return { ok: false as const, error: "Only a draft can be approved." };
@@ -281,7 +281,7 @@ export async function createDraftEquation(
     sourceCell?: string;
   },
 ) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   if (!supportsCalculations(input.datasetKey)) {
     return { ok: false as const, error: "Calculated columns are not enabled for this dataset." };
   }
@@ -370,7 +370,7 @@ export async function addFormulaTestCase(
   formulaKey: string,
   input: { description: string; expected: string; row: Record<string, string | null>; peers?: Record<string, string | null>[] },
 ) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [formula] = await currentDb().select().from(formulas).where(eq(formulas.key, formulaKey)).limit(1);
     if (!formula) return { ok: false as const, error: "Formula was not found." };
@@ -387,7 +387,7 @@ export async function addFormulaTestCase(
 }
 
 export async function previewFormula(session: Session, formulaKey: string, expression: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [formula] = await currentDb().select().from(formulas).where(eq(formulas.key, formulaKey)).limit(1);
     if (!formula) return { ok: false as const, error: "Formula was not found." };
@@ -401,7 +401,7 @@ export async function previewFormula(session: Session, formulaKey: string, expre
       expression,
       versionId: formula.publishedVersionId ?? formula.id,
     }]);
-    return { ok: true as const, ...preview };
+    return { ok: true as const, changed: preview.changed, locked: preview.locked, rows: [] };
   });
 }
 
@@ -409,7 +409,7 @@ export async function lockCalculationPeriod(
   session: Session,
   input: { datasetKey: string; periodStart: string; periodEnd: string; note: string },
 ) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.periodStart) || !/^\d{4}-\d{2}-\d{2}$/.test(input.periodEnd)) {
     return { ok: false as const, error: "Use dates in YYYY-MM-DD form." };
   }
@@ -433,7 +433,7 @@ export async function lockCalculationPeriod(
 }
 
 export async function unlockCalculationPeriod(session: Session, lockId: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [lock] = await currentDb().select().from(calculationPeriodLocks).where(eq(calculationPeriodLocks.id, lockId)).limit(1);
     if (!lock) return { ok: false as const, error: "That lock was not found." };

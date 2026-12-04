@@ -1,3 +1,4 @@
+import { technicalSession } from "@/test/technical-session";
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -228,10 +229,10 @@ it("rejects a stale customer save, a conflicting repeat, and the last owner", as
   expect((await createMember(owner, { name: "Extra", email: "extra@phase05.plu", password: "test-password", roleCode: "sales" })).ok).toBe(false);
   expect(generateTemporaryPassword()).toHaveLength(20);
   const jobKey = `phase06-${Date.now()}`;
-  const queued = await enqueueJob(owner, "finance.recalculate", jobKey);
+  const queued = await enqueueJob(technicalSession(owner), "finance.recalculate", jobKey);
   expect(queued.ok).toBe(true);
   if (!queued.ok) return;
-  const jobReplay = await enqueueJob(owner, "finance.recalculate", jobKey);
+  const jobReplay = await enqueueJob(technicalSession(owner), "finance.recalculate", jobKey);
   expect(jobReplay.ok && jobReplay.id).toBe(queued.id);
   const claimed = await claimNextJob(devOrg);
   expect(claimed?.id).toBe(queued.id);

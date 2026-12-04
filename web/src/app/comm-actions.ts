@@ -1,12 +1,14 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
 import { organizations } from "@/server/db/schema";
-import { assignConversation, createConversation, linkConversationCustomer, markNotificationRead, recordMessage, setConversationStatus } from "@/server/crm/inbox";
+import { assignConversation, canReplyToConversationId, createConversation, linkConversationCustomer, markNotificationRead, recordMessage, setConversationStatus, setHandlingMode, takeOverConversation } from "@/server/crm/inbox";
 import { addInternalNote, createTicket, createTicketTask, linkTicketConversation, updateTicket } from "@/server/crm/tickets";
+import { sendWhatsAppReply } from "@/server/crm/whatsapp";
 import { currentDb, withTenant } from "@/server/tenant";
 
 async function requireUser() {
@@ -17,7 +19,7 @@ async function requireUser() {
 
 function destination(formData: FormData, fallback: string) {
   const value = String(formData.get("return") ?? fallback);
-  return value.startsWith("/") ? value : fallback;
+  return value.startsWith("/") && !value.startsWith("//") ? value : fallback;
 }
 
 function withNote(path: string, key: string, value: string) {
@@ -51,28 +53,105 @@ export async function recordMessageAction(formData: FormData) {
   redirect(`/crm/inbox/${id}?saved=1`);
 }
 
+export async function sendWhatsAppReplyAction(formData: FormData) {
+  const session = await requireUser();
+  const id = String(formData.get("conversationId") ?? "");
+  const result = await sendWhatsAppReply(session, {
+    conversationId: id,
+    body: String(formData.get("body") ?? ""),
+    idempotencyKey: String(formData.get("idempotencyKey") ?? ""),
+  });
+  if (!result.ok) redirect(withNote(`/crm/inbox/${id}`, "error", result.error));
+  redirect(`/crm/inbox/${id}?sent=1`);
+}
+
+export type InboxSendResult = { ok: true; notice: string } | { ok: false; error: string };
+
+/**
+ * Composer submit. Returns a result instead of redirecting so the draft text survives an error.
+ * Delivery is never simulated: only a configured, connected WhatsApp channel sends externally;
+ * everything else is recorded locally and labelled as not delivered.
+ */
+export async function sendInboxMessageAction(formData: FormData): Promise<InboxSendResult> {
+  const session = await requireUser();
+  const conversationId = String(formData.get("conversationId") ?? "");
+  const body = String(formData.get("body") ?? "");
+  const idempotencyKey = String(formData.get("idempotencyKey") ?? "");
+  const internal = formData.get("internal") === "yes";
+  const draft = formData.get("draft") === "yes" && !internal;
+  const transport = String(formData.get("transport") ?? "local");
+  const version = Number(formData.get("version") ?? "");
+  if (!conversationId) return { ok: false, error: "Select a conversation first." };
+  if (!body.trim()) return { ok: false, error: "Enter a message." };
+
+  if (!internal && !draft && transport === "whatsapp") {
+    // sendWhatsAppReply verifies the channel and configuration; ownership is enforced here.
+    if (!(await canReplyToConversationId(session, conversationId))) {
+      return { ok: false, error: "Only the assigned employee can reply. Claim or take over first." };
+    }
+    const sent = await sendWhatsAppReply(session, { conversationId, body, idempotencyKey });
+    if (!sent.ok) return { ok: false, error: sent.error };
+    revalidatePath("/crm/inbox");
+    return { ok: true, notice: "Sent to WhatsApp. Delivery status updates as WhatsApp reports it." };
+  }
+
+  const result = await recordMessage(session, {
+    conversationId,
+    direction: "out",
+    body,
+    internal,
+    draft,
+    idempotencyKey,
+    expectedOwnershipVersion: Number.isFinite(version) ? version : undefined,
+  });
+  if (!result.ok) return { ok: false, error: result.error };
+  revalidatePath("/crm/inbox");
+  return { ok: true, notice: internal ? "Internal note saved. The customer cannot see it." : draft ? "Draft saved. It was not sent." : "Recorded locally. Nothing was delivered to the customer." };
+}
+
 export async function assignConversationAction(formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
+  const back = destination(formData, `/crm/inbox/${id}`);
   const result = await assignConversation(session, id, String(formData.get("employeeId") ?? ""), Number(formData.get("version") ?? "0"));
-  if (!result.ok) redirect(withNote(`/crm/inbox/${id}`, "error", result.error));
-  redirect(`/crm/inbox/${id}?saved=1`);
+  if (!result.ok) redirect(withNote(back, "error", result.error));
+  redirect(withNote(back, "saved", "1"));
+}
+
+export async function takeOverConversationAction(formData: FormData) {
+  const session = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const back = destination(formData, `/crm/inbox?c=${id}`);
+  const result = await takeOverConversation(session, id, Number(formData.get("version") ?? "0"));
+  if (!result.ok) redirect(withNote(back, "error", result.error));
+  redirect(withNote(back, "saved", "1"));
+}
+
+export async function setHandlingModeAction(formData: FormData) {
+  const session = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const back = destination(formData, `/crm/inbox?c=${id}`);
+  const result = await setHandlingMode(session, id, String(formData.get("mode") ?? ""), Number(formData.get("version") ?? "0"));
+  if (!result.ok) redirect(withNote(back, "error", result.error));
+  redirect(withNote(back, "saved", "1"));
 }
 
 export async function setConversationStatusAction(formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
+  const back = destination(formData, `/crm/inbox/${id}`);
   const result = await setConversationStatus(session, id, String(formData.get("status") ?? ""), Number(formData.get("version") ?? "0"));
-  if (!result.ok) redirect(withNote(`/crm/inbox/${id}`, "error", result.error));
-  redirect(`/crm/inbox/${id}?saved=1`);
+  if (!result.ok) redirect(withNote(back, "error", result.error));
+  redirect(withNote(back, "saved", "1"));
 }
 
 export async function linkConversationCustomerAction(formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
+  const back = destination(formData, `/crm/inbox/${id}`);
   const result = await linkConversationCustomer(session, id, String(formData.get("customerId") ?? ""));
-  if (!result.ok) redirect(withNote(`/crm/inbox/${id}`, "error", result.error));
-  redirect(`/crm/inbox/${id}?saved=1`);
+  if (!result.ok) redirect(withNote(back, "error", result.error));
+  redirect(withNote(back, "saved", "1"));
 }
 
 export async function createTicketAction(formData: FormData) {

@@ -30,7 +30,15 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Leads</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-[family-name:var(--font-display)] text-4xl text-leaf">Leads</h1>
-        <p className="text-sm text-ink/60">{listed.total} leads</p>
+        <div className="flex items-center gap-3">
+          {hasGrant(session, "crm.pipeline", "read") ? (
+            <nav className="view-toggle" aria-label="Leads layout">
+              <Link href="/crm/leads" aria-current="page">Table</Link>
+              <Link href={params.pipeline ? `/crm/pipeline?pipeline=${encodeURIComponent(params.pipeline)}` : "/crm/pipeline"}>Board</Link>
+            </nav>
+          ) : null}
+          <p className="text-sm text-ink/60">{listed.total} leads</p>
+        </div>
       </div>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">One lead is one record. Flowers and Events are pipelines and department filters, not a second copy of the lead. Estimated value is not verified revenue.</p>
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
@@ -61,7 +69,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </form>
       <div className="mt-4 flex flex-wrap gap-4 text-sm">
         {hasGrant(session, "crm.leads", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/leads/new">Create lead</Link> : null}
-        {hasGrant(session, "crm.pipeline", "read") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/pipeline">Pipeline</Link> : null}
         <a className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/template?dataset=lead">Empty template</a>
         {hasGrant(session, "crm.leads", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/leads/export">Export CSV</a> : null}
         {hasGrant(session, "crm.leads", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/leads/export?format=xlsx">Export XLSX</a> : null}

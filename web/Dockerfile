@@ -5,7 +5,7 @@ RUN npm ci
 COPY . .
 
 FROM base AS migrate
-CMD ["npx", "drizzle-kit", "migrate"]
+CMD ["sh", "-c", "node scripts/ensure-app-role.mjs && npx drizzle-kit migrate && npx tsx src/server/db/seed.ts"]
 
 FROM base AS build
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -17,8 +17,9 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
-COPY --from=build /app/public ./public
-COPY --from=build /app/.next/standalone ./
-COPY --from=build /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

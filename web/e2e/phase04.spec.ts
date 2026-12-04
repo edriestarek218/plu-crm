@@ -1,3 +1,4 @@
+import { openWorkspace, signOut, switchUser } from "./workspace";
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -21,7 +22,8 @@ test("owner runs a lead from a customer through the pipeline, tasks, and follow-
   const fieldLabel = `Guest note ${stamp}`;
   await signIn(page, "owner@plu.local", "owner-plu-dev");
 
-  await page.getByRole("link", { name: "Columns", exact: true }).click();
+  await switchUser(page,"studio");
+  await openWorkspace(page,"Columns");
   await page.locator("select[name=dataset]").selectOption("customer");
   await page.getByRole("button", { name: "Open dataset" }).click();
   const addColumn = page.getByRole("heading", { name: "Add a column" }).locator("xpath=ancestor::section[1]");
@@ -30,8 +32,9 @@ test("owner runs a lead from a customer through the pipeline, tasks, and follow-
   await addColumn.getByRole("button", { name: "Add column" }).click();
   await expect(page.getByText(fieldKey)).toBeVisible();
 
-  await page.getByRole("link", { name: "Customers", exact: true }).click();
-  await page.getByRole("link", { name: "Create customer" }).click();
+  await switchUser(page,"owner");
+  await openWorkspace(page,"Customers");
+  await page.getByRole("button", { name: "Create customer" }).click();
   await page.getByLabel("Display name").fill(customerName);
   await page.getByRole("textbox", { name: "Phone", exact: true }).fill("+966 55 440 2200");
   await page.getByRole("button", { name: "Create customer" }).click();
@@ -55,7 +58,7 @@ test("owner runs a lead from a customer through the pipeline, tasks, and follow-
   const leadUrl = page.url();
   await page.screenshot({ path: path.join(shots, "phase04-lead-desktop.png"), fullPage: true });
 
-  await page.getByRole("link", { name: "Pipeline", exact: true }).click();
+  await openWorkspace(page,"Pipeline");
   await expect(page.getByRole("heading", { name: /pipeline/i })).toBeVisible();
   await expect(page.getByText(leadTitle)).toBeVisible();
   await page.getByRole("article").filter({ hasText: leadTitle }).getByRole("combobox").selectOption({ label: "In progress" });
@@ -127,7 +130,7 @@ test("owner runs a lead from a customer through the pipeline, tasks, and follow-
   const deniedExport = await page.request.get("/crm/leads/export");
   expect(deniedExport.status()).toBe(200);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, "sales@plu.local", "sales-plu-dev");
   await page.goto(leadUrl);
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
@@ -136,7 +139,7 @@ test("owner runs a lead from a customer through the pipeline, tasks, and follow-
   const salesExport = await page.request.get("/crm/customers/export");
   expect(salesExport.status()).toBe(403);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, "finance@plu.local", "finance-plu-dev");
   await page.goto("/crm/leads");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();

@@ -1,3 +1,4 @@
+import { technicalSession } from "@/test/technical-session";
 import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import { eq } from "drizzle-orm";
@@ -185,11 +186,11 @@ it("adds, renames, reorders, and hides a column without changing a published res
   const owner = session("owner@columns.plu", "owner", people["owner@columns.plu"].id);
   const before = await db.select().from(currentCalculations);
   const gp = before.find((item) => item.fieldKey === "calculated_gp")?.resultNumeric;
-  const created = await createField(owner, { key: "internal_note", label: "Internal note", labelAr: "ملاحظة", dataType: "text", sourceKind: "manual", description: "Owner note" });
+  const created = await createField(technicalSession(owner), { key: "internal_note", label: "Internal note", labelAr: "ملاحظة", dataType: "text", sourceKind: "manual", description: "Owner note" });
   expect(created.ok).toBe(true);
   if (!created.ok) return;
   const [amount] = await db.select().from(fields).where(eq(fields.key, "amount"));
-  const renamed = await updateFieldPresentation(owner, amount.id, {
+  const renamed = await updateFieldPresentation(technicalSession(owner), amount.id, {
     label: "Imported amount",
     description: amount.description,
     sortOrder: amount.sortOrder,
@@ -205,11 +206,11 @@ it("adds, renames, reorders, and hides a column without changing a published res
   const after = await db.select().from(currentCalculations);
   expect(after.find((item) => item.fieldKey === "calculated_gp")?.resultNumeric).toBe(gp);
   expect(PUBLISHED_EXPRESSIONS["EQ-FIN-GP-001"]).toContain("amount");
-  const moved = await moveField(owner, created.id, "up");
+  const moved = await moveField(technicalSession(owner), created.id, "up");
   expect(moved.ok).toBe(true);
   const [note] = await db.select().from(fields).where(eq(fields.id, created.id));
   expect(note.sortOrder).toBeLessThan(70);
-  const hidden = await updateFieldPresentation(owner, created.id, {
+  const hidden = await updateFieldPresentation(technicalSession(owner), created.id, {
     label: note.label,
     description: note.description,
     sortOrder: note.sortOrder,
@@ -243,11 +244,11 @@ it("rejects unauthorized configuration, referenced deletion, and unsafe type cha
   expect((await createField(marketing, { key: "marketing_note", label: "Nope", dataType: "text", sourceKind: "manual", description: "" })).ok).toBe(false);
   expect((await updateFieldPresentation(platform, people["owner@columns.plu"].id, { label: "x", description: "", sortOrder: 1, hidden: false, required: false, archived: false })).ok).toBe(false);
   const [amount] = await db.select().from(fields).where(eq(fields.key, "amount"));
-  expect((await deleteField(owner, amount.id)).ok).toBe(false);
-  expect((await updateFieldPresentation(owner, amount.id, { label: amount.label, description: "", sortOrder: amount.sortOrder, hidden: false, required: false, archived: true })).ok).toBe(false);
-  expect((await changeFieldDataType(owner, amount.id, "integer")).ok).toBe(false);
+  expect((await deleteField(technicalSession(owner), amount.id)).ok).toBe(false);
+  expect((await updateFieldPresentation(technicalSession(owner), amount.id, { label: amount.label, description: "", sortOrder: amount.sortOrder, hidden: false, required: false, archived: true })).ok).toBe(false);
+  expect((await changeFieldDataType(technicalSession(owner), amount.id, "integer")).ok).toBe(false);
   const [invoiceNumber] = await db.select().from(fields).where(eq(fields.key, "invoice_number"));
-  expect((await updateFieldPresentation(owner, invoiceNumber.id, { label: invoiceNumber.label, description: "", sortOrder: invoiceNumber.sortOrder, hidden: true, required: true, archived: false })).ok).toBe(false);
+  expect((await updateFieldPresentation(technicalSession(owner), invoiceNumber.id, { label: invoiceNumber.label, description: "", sortOrder: invoiceNumber.sortOrder, hidden: true, required: true, archived: false })).ok).toBe(false);
   const [still] = await db.select().from(fields).where(eq(fields.id, amount.id));
   expect(still.archived).toBe(false);
   expect(still.dataType).toBe("decimal");
@@ -257,7 +258,7 @@ it("validates required values and types, archives without deleting history, and 
   const people = await accounts();
   const owner = session("owner@columns.plu", "owner", people["owner@columns.plu"].id);
   const finance = session("finance@columns.plu", "finance", people["finance@columns.plu"].id);
-  const created = await createField(owner, {
+  const created = await createField(technicalSession(owner), {
     key: "bonus_points",
     label: "Bonus points",
     dataType: "integer",
@@ -281,30 +282,30 @@ it("validates required values and types, archives without deleting history, and 
   expect(stored.valueText).toBeNull();
   expect(await canReadField(finance, created.id)).toBe(true);
   expect(await canReadField(session("sales@columns.plu", "sales", people["sales@columns.plu"].id), created.id)).toBe(false);
-  const promoted = await changeFieldDataType(owner, created.id, "decimal");
+  const promoted = await changeFieldDataType(technicalSession(owner), created.id, "decimal");
   expect(promoted.ok).toBe(true);
-  const blocked = await changeFieldDataType(owner, created.id, "text");
+  const blocked = await changeFieldDataType(technicalSession(owner), created.id, "text");
   expect(blocked.ok).toBe(false);
   const [promotedField] = await db.select().from(fields).where(eq(fields.id, created.id));
   expect(promotedField.dataType).toBe("decimal");
-  const empty = await createField(owner, { key: "empty_text", label: "Empty text", dataType: "text", sourceKind: "manual", description: "" });
+  const empty = await createField(technicalSession(owner), { key: "empty_text", label: "Empty text", dataType: "text", sourceKind: "manual", description: "" });
   expect(empty.ok).toBe(true);
   if (!empty.ok) return;
-  expect((await changeFieldDataType(owner, empty.id, "integer")).ok).toBe(false);
-  expect((await changeFieldDataType(owner, empty.id, "integer", { approvedMigration: true })).ok).toBe(true);
+  expect((await changeFieldDataType(technicalSession(owner), empty.id, "integer")).ok).toBe(false);
+  expect((await changeFieldDataType(technicalSession(owner), empty.id, "integer", { approvedMigration: true })).ok).toBe(true);
   const [retyped] = await db.select().from(fields).where(eq(fields.id, empty.id));
   expect(retyped.dataType).toBe("integer");
-  const archived = await updateFieldPresentation(owner, retyped.id, { label: retyped.label, description: "", sortOrder: retyped.sortOrder, hidden: false, required: false, archived: true });
+  const archived = await updateFieldPresentation(technicalSession(owner), retyped.id, { label: retyped.label, description: "", sortOrder: retyped.sortOrder, hidden: false, required: false, archived: true });
   expect(archived.ok).toBe(true);
   const [archivedRow] = await db.select().from(fields).where(eq(fields.id, retyped.id));
   expect(archivedRow.archived).toBe(true);
-  expect((await deleteField(owner, created.id)).error).toMatch(/archived/i);
+  expect((await deleteField(technicalSession(owner), created.id)).error).toMatch(/archived/i);
   const [kept] = await db.select().from(fieldValues).where(eq(fieldValues.fieldId, created.id));
   expect(kept.valueDecimal).toBe("2.0000");
   const lab = session("owner@columns.plu", "owner", people["owner@columns.plu"].id, labOrg);
-  const dataset = await createDataset(lab, { key: "customer_profile", name: "Customers", nameAr: "العملاء" });
+  const dataset = await createDataset(technicalSession(lab), { key: "customer_profile", name: "Customers", nameAr: "العملاء" });
   expect(dataset.ok).toBe(true);
-  const labField = await createField(lab, { datasetKey: "customer_profile", key: "profile_note", label: "Profile note", dataType: "text", sourceKind: "manual", description: "" });
+  const labField = await createField(technicalSession(lab), { datasetKey: "customer_profile", key: "profile_note", label: "Profile note", dataType: "text", sourceKind: "manual", description: "" });
   expect(labField.ok).toBe(true);
   if (!labField.ok) return;
   expect(await canReadField(owner, labField.id)).toBe(false);
@@ -320,7 +321,7 @@ it("shows a custom column on the invoice grid, keeps its value, and imports only
   const [invoice] = await db.select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-COL"));
   const before = await db.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, invoice.id));
   const gp = before.find((item) => item.fieldKey === "calculated_gp")?.resultNumeric;
-  const created = await createField(owner, {
+  const created = await createField(technicalSession(owner), {
     key: "shelf_code",
     label: "Shelf code",
     dataType: "text",
@@ -346,7 +347,7 @@ it("shows a custom column on the invoice grid, keeps its value, and imports only
   if (!direct.ok) expect(direct.error).toBe("Forbidden");
   expect(await db.select().from(fieldValues).where(eq(fieldValues.fieldId, created.id))).toHaveLength(0);
   expect((await saveInvoiceFieldValues(owner, invoice.id, [{ fieldId: created.id, raw: "A-1" }])).ok).toBe(true);
-  const renamed = await updateFieldPresentation(owner, created.id, {
+  const renamed = await updateFieldPresentation(technicalSession(owner), created.id, {
     label: "Shelf",
     description: "",
     sortOrder: 1,
@@ -364,7 +365,7 @@ it("shows a custom column on the invoice grid, keeps its value, and imports only
   expect(afterRename.values[invoice.id]?.shelf_code).toBe("A-1");
   const [still] = await db.select().from(fields).where(eq(fields.id, created.id));
   expect(still.key).toBe("shelf_code");
-  const hidden = await updateFieldPresentation(owner, created.id, {
+  const hidden = await updateFieldPresentation(technicalSession(owner), created.id, {
     label: "Shelf",
     description: "",
     sortOrder: still.sortOrder,
@@ -376,7 +377,7 @@ it("shows a custom column on the invoice grid, keeps its value, and imports only
   expect((await loadOperationalInvoiceColumns(owner, [invoice.id])).columns.some((column) => column.fieldKey === "shelf_code")).toBe(false);
   const [kept] = await db.select().from(fieldValues).where(eq(fieldValues.fieldId, created.id));
   expect(kept.valueText).toBe("A-1");
-  const archived = await updateFieldPresentation(owner, created.id, {
+  const archived = await updateFieldPresentation(technicalSession(owner), created.id, {
     label: "Shelf",
     description: "",
     sortOrder: still.sortOrder,
@@ -387,14 +388,14 @@ it("shows a custom column on the invoice grid, keeps its value, and imports only
   expect(archived.ok).toBe(true);
   const [archivedValue] = await db.select().from(fieldValues).where(eq(fieldValues.fieldId, created.id));
   expect(archivedValue.valueText).toBe("A-1");
-  const percent = await createField(owner, { key: "bonus_rate", label: "Bonus rate", dataType: "percentage", sourceKind: "manual", description: "" });
+  const percent = await createField(technicalSession(owner), { key: "bonus_rate", label: "Bonus rate", dataType: "percentage", sourceKind: "manual", description: "" });
   expect(percent.ok).toBe(true);
   if (!percent.ok) return;
   expect((await saveInvoiceFieldValues(owner, invoice.id, [{ fieldId: percent.id, raw: "12.5" }])).ok).toBe(true);
   const [rate] = await db.select().from(fieldValues).where(eq(fieldValues.fieldId, percent.id));
   expect(rate.valueDecimal).toBe("12.5000");
   expect(displayFieldText("percentage", rate.valueDecimal)).toBe("12.5%");
-  const blockedHeader = await updateFieldPresentation(owner, percent.id, {
+  const blockedHeader = await updateFieldPresentation(technicalSession(owner), percent.id, {
     label: "Bonus rate",
     description: "",
     sortOrder: 80,
@@ -404,7 +405,7 @@ it("shows a custom column on the invoice grid, keeps its value, and imports only
     importHeader: "amount",
   });
   expect(blockedHeader.ok).toBe(false);
-  const mapped = await updateFieldPresentation(owner, percent.id, {
+  const mapped = await updateFieldPresentation(technicalSession(owner), percent.id, {
     label: "Bonus rate",
     description: "",
     sortOrder: 80,

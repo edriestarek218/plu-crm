@@ -133,6 +133,7 @@ export async function listTickets(session: Session, query: { q?: string; view?: 
       else filters.push(eq(tickets.assignedEmployeeId, employee.id));
     }
     if (view === "unassigned") filters.push(isNull(tickets.assignedEmployeeId));
+    if (view === "open") filters.push(sql`${tickets.status} not in ('resolved', 'closed')`);
     if (view === "overdue") filters.push(sql`${tickets.dueOn} < current_date and ${tickets.status} not in ('resolved', 'closed')`);
     if (view === "resolved") filters.push(eq(tickets.status, "resolved"));
     if (query.status) filters.push(eq(tickets.status, query.status));

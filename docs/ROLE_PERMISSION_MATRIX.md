@@ -1,8 +1,8 @@
 # Role and permission matrix
 
-Date: 2026-12-03. Grants below are the seeded tenant roles in `web/src/server/permissions.ts`. An owner can add a custom role at `/admin/access`. A custom role receives only grants that owner already has. It cannot include platform administration. A custom role may include `crm.customers:team`. That scope is applied only when the role does not already have department or customer-write access, so the seeded sales and manager roles stay as they are. Multiple roles are not combined: assigning a role replaces the person's role. The owner remains one active seat.
+Date: 2026-12-03; Studio row updated 2026-12-04. Grants below are the seeded tenant roles in `web/src/server/permissions.ts`. An owner can add a custom role at `/admin/access`. A custom role receives only grants that owner already has. It cannot include platform administration or technical Studio resources. A custom role may include `crm.customers:team`. That scope is applied only when the role does not already have department or customer-write access, so the seeded sales and manager roles stay as they are. Multiple roles are not combined: assigning a role replaces the person's role. The owner remains one active seat.
 
-`payroll` is not granted to any role, including owner. Platform administration has `platform.dashboard:read` and no tenant business grant. Grants are checked in the service functions, not only by hiding a link. A published formula is not edited in place. Export writes values, not formulas. Sales, marketing, manager, support, and employee do not receive the invoice dataset.
+`payroll` is not granted to any role, including owner. Platform administration has `platform.dashboard:read` and no tenant business grant. **Studio, formula publish, and finance calculation configuration are ScorTech-only** via the `scortech_technical` role (migration `web/drizzle/0013_studio_access.sql`). Owner no longer holds those grants; see `PLU_OWNER_AND_SCORTECH_PERMISSIONS.md`. Grants are checked in the service functions, not only by hiding a link. A published formula is not edited in place. Export writes values, not formulas. Sales, marketing, manager, support, and employee do not receive the invoice dataset.
 
 ## Actions in use
 
@@ -17,10 +17,10 @@ The product stores actions per resource. The words in the engineering standard m
 | Resolve and reopen | `resolve` on conversations and tickets. Reopen is the same grant plus a required reason |
 | Import | `import:commit` |
 | Export | `export` |
-| Configure | `organization.settings` and `formula:publish` |
+| Configure | `organization.settings`. Technical: `formula:publish` and Studio (ScorTech only) |
 | Manage users | `organization.users` read and write |
 
-Financial approval is `finance.approval:write`. Finance review without approval is `finance.review:write`. Equation publication remains `formula:publish`. Calculation configuration for the finance queue is `finance.calculations:configure` and is granted to owner only. There is no payroll grant. Platform administrators do not receive tenant finance grants.
+Financial approval is `finance.approval:write`. Finance review without approval is `finance.review:write`. Equation publication is `formula:publish`. Calculation configuration for the finance queue is `finance.calculations:configure` and is granted only to `scortech_technical` (migration `0013`), not to Owner. There is no payroll grant. Platform administrators do not receive tenant finance grants.
 
 ## Record scope
 
@@ -46,9 +46,9 @@ Financial approval is `finance.approval:write`. Finance review without approval 
 | Reconciliation read and write | yes | yes | | | | | |
 | Finance review and financial approval | yes | yes | | | | | |
 | Finance analytics | yes | yes | | | | | |
-| Finance calculation configuration | yes | | | | | | |
+| Finance calculation configuration (ScorTech `scortech_technical` only; migration `0013`) | | | | | | | |
 | Import commit | yes | yes | | | | | |
-| Studio and formula publish | yes | | | | | | |
+| Studio and formula publish (ScorTech `scortech_technical` only; migration `0013`) | | | | | | | |
 | Customers read | yes | | yes | | yes | yes | yes |
 | Customers write | yes | | yes | | | | |
 | Customers archive and export | yes | | | | | | |

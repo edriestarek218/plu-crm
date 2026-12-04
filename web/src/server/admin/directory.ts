@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
-import { hasGrant, type Session } from "../access";
-import { authSessions, employees, organizationMemberships, organizations, permissionGrants, roles, teams, userRoles, users } from "../db/schema";
+import { TECHNICAL_ROLE, technicalResource, hasGrant, type Session } from "../access";
+import { authSessions, departments, employees, organizationMemberships, organizations, permissionGrants, roles, teams, userRoles, users } from "../db/schema";
 import { currentDb, withTenant } from "../tenant";
 import { noteChange } from "../ops/changes";
 import { generateTemporaryPassword, temporaryExpiry } from "../ops/passwords";
@@ -20,16 +20,37 @@ export async function accessDirectory(session: Session) {
       active: users.active,
       role: roles.code,
       roleLabel: roles.label,
+      departmentId: employees.departmentId, teamId: employees.teamId,
     }).from(organizationMemberships)
       .innerJoin(users, eq(users.id, organizationMemberships.userId))
+      .leftJoin(employees,and(eq(employees.userId, users.id), eq(employees.organizationId, session.organizationId!)))
       .leftJoin(userRoles, eq(userRoles.userId, users.id))
       .leftJoin(roles, eq(roles.id, userRoles.roleId))
       .where(eq(organizationMemberships.organizationId, session.organizationId!));
     const roleRows = await currentDb().select().from(roles);
+    const departmentRows = await currentDb().select().from(departments).orderBy(departments.name);
     const teamRows = await currentDb().select().from(teams);
     const activeCount = people.filter((person, index, list) => person.active && list.findIndex((item) => item.userId === person.userId) === index).length;
-    return { limit: org?.activeUserLimit ?? 15, activeCount, people, roles: roleRows, teams: teamRows };
+    // One row per person: joins fan out for multiple roles/employee rows, so keep the first row that carries a role.
+    const visible = people.filter(person => !people.some(row => row.userId === person.userId && row.role === TECHNICAL_ROLE));
+    const unique = new Map<string, (typeof visible)[number]>();
+    for (const person of visible) {
+      const known = unique.get(person.userId);
+      if (!known || (!known.role && person.role)) unique.set(person.userId, person);
+    }
+    const departmentNames = new Map(departmentRows.map(row => [row.id, row.name]));
+    const teamNames = new Map(teamRows.map(row => [row.id, row.name]));
+    const directoryPeople = [...unique.values()]
+      .map(person => ({ ...person, departmentName: person.departmentId ? departmentNames.get(person.departmentId) ?? "" : "", teamName: person.teamId ? teamNames.get(person.teamId) ?? "" : "" }))
+      .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+    return { limit: org?.activeUserLimit ?? 15, activeCount, people: directoryPeople, roles: roleRows.filter(role => role.code !== TECHNICAL_ROLE), teams: teamRows, departments: departmentRows };
   });
+}
+
+async function protectedAccount(userId: string) {
+  const assigned = await currentDb().select({ code: roles.code }).from(userRoles)
+    .innerJoin(roles, eq(roles.id, userRoles.roleId)).where(eq(userRoles.userId, userId));
+  return assigned.some(role => [TECHNICAL_ROLE, "platform_administrator"].includes(role.code));
 }
 
 async function activeMembers(organizationId: string) {
@@ -50,7 +71,7 @@ export async function createMember(session: Session, input: { name: string; emai
     const limit = org?.activeUserLimit ?? 15;
     if (await activeMembers(session.organizationId!) >= limit) return { ok: false as const, error: `This organization is limited to ${limit} active accounts.` };
     const [role] = await currentDb().select().from(roles).where(eq(roles.code, input.roleCode)).limit(1);
-    if (!role || role.code === "platform_administrator") return { ok: false as const, error: "Choose an approved role." };
+    if (!role || [TECHNICAL_ROLE, "platform_administrator"].includes(role.code) || (role.organizationId && role.organizationId !== session.organizationId)) return { ok: false as const, error: "Choose an approved role." };
     const temporaryPassword = input.password.trim() || generateTemporaryPassword();
     if (temporaryPassword.length < 8) return { ok: false as const, error: "Enter a password of at least 8 characters, or leave it blank to generate one." };
     const passwordHash = await bcrypt.hash(temporaryPassword, 10);
@@ -70,7 +91,7 @@ export async function setMemberActive(session: Session, userId: string, active: 
   if (!hasGrant(session, "organization.users", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [member] = await currentDb().select().from(organizationMemberships).where(and(eq(organizationMemberships.userId, userId), eq(organizationMemberships.organizationId, session.organizationId!))).limit(1);
-    if (!member) return { ok: false as const, error: "Forbidden" };
+    if (!member || await protectedAccount(userId)) return { ok: false as const, error: "Forbidden" };
     if (!active) {
       const owners = await currentDb().select({ id: users.id }).from(userRoles)
         .innerJoin(roles, eq(roles.id, userRoles.roleId))
@@ -99,7 +120,7 @@ export async function createCustomRole(session: Session, input: { label: string;
   const label = input.label.trim();
   if (!label) return { ok: false as const, error: "Enter a role name." };
   const requested = input.grants.map((grant) => grant.trim()).filter(Boolean);
-  if (requested.some((grant) => !session.grants.includes(grant))) return { ok: false as const, error: ESCALATION };
+  if (requested.some((grant) => technicalResource(grant.split(":")[0]) || !session.grants.includes(grant))) return { ok: false as const, error: ESCALATION };
   return withTenant(session, async () => {
     const code = `custom.${session.organizationId!.slice(0, 8)}.${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}.${Date.now().toString(36)}`;
     const [role] = await currentDb().insert(roles).values({ code, label, organizationId: session.organizationId }).returning();
@@ -118,9 +139,9 @@ export async function assignRole(session: Session, userId: string, roleCode: str
   if (!hasGrant(session, "organization.users", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [member] = await currentDb().select().from(organizationMemberships).where(and(eq(organizationMemberships.userId, userId), eq(organizationMemberships.organizationId, session.organizationId!))).limit(1);
-    if (!member) return { ok: false as const, error: "Forbidden" };
+    if (!member || await protectedAccount(userId)) return { ok: false as const, error: "Forbidden" };
     const [role] = await currentDb().select().from(roles).where(eq(roles.code, roleCode)).limit(1);
-    if (!role || role.code === "platform_administrator") return { ok: false as const, error: "Choose an approved role." };
+    if (!role || [TECHNICAL_ROLE, "platform_administrator"].includes(role.code) || (role.organizationId && role.organizationId !== session.organizationId)) return { ok: false as const, error: "Choose an approved role." };
     if (role.organizationId && role.organizationId !== session.organizationId) return { ok: false as const, error: "Forbidden" };
     if (roleCode !== "owner") {
       const owners = await currentDb().select({ id: users.id }).from(userRoles)
@@ -143,7 +164,7 @@ export async function resetMemberAccess(session: Session, userId: string) {
   const temporaryPassword = generateTemporaryPassword();
   return withTenant(session, async () => {
     const [member] = await currentDb().select().from(organizationMemberships).where(and(eq(organizationMemberships.userId, userId), eq(organizationMemberships.organizationId, session.organizationId!))).limit(1);
-    if (!member) return { ok: false as const, error: "Forbidden" };
+    if (!member || await protectedAccount(userId)) return { ok: false as const, error: "Forbidden" };
     await currentDb().update(users).set({
       passwordHash: await bcrypt.hash(temporaryPassword, 10),
       mustChangePassword: true,
@@ -170,6 +191,9 @@ export async function assignPlacement(session: Session, userId: string, departme
   if (!hasGrant(session, "organization.users", "write")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [employee] = await currentDb().select().from(employees).where(and(eq(employees.userId, userId), eq(employees.organizationId, session.organizationId!))).limit(1);
+    if (await protectedAccount(userId)) return {ok:false as const,error:"Forbidden"};
+    if (departmentId && !(await currentDb().select({id:departments.id}).from(departments).where(and(eq(departments.id,departmentId),eq(departments.organizationId,session.organizationId!))).limit(1)).length) return {ok:false as const,error:"Choose an available department."};
+    if (teamId && !(await currentDb().select({id:teams.id}).from(teams).where(and(eq(teams.id,teamId),eq(teams.organizationId,session.organizationId!))).limit(1)).length) return {ok:false as const,error:"Choose an available team."};
     if (!employee) return { ok: false as const, error: "This person has no employee record." };
     await currentDb().update(employees).set({
       departmentId: departmentId || null,
@@ -186,5 +210,17 @@ export async function listMemberSessions(session: Session, userId: string) {
     const [member] = await currentDb().select().from(organizationMemberships).where(and(eq(organizationMemberships.userId, userId), eq(organizationMemberships.organizationId, session.organizationId!))).limit(1);
     if (!member) return [];
     return currentDb().select().from(authSessions).where(eq(authSessions.userId, userId));
+  });
+}
+
+export async function endMemberSessions(session:Session,userId:string) {
+  if (!session.organizationId || !hasGrant(session,"organization.users","write")) return {ok:false as const,error:"Forbidden"};
+  return withTenant(session,async ()=>{
+    const [member]=await currentDb().select({id:organizationMemberships.userId}).from(organizationMemberships)
+      .where(and(eq(organizationMemberships.userId,userId),eq(organizationMemberships.organizationId,session.organizationId!))).limit(1);
+    if (!member || await protectedAccount(userId)) return {ok:false as const,error:"Forbidden"};
+    await currentDb().update(authSessions).set({revokedAt:new Date()}).where(eq(authSessions.userId,userId));
+    await noteChange("user",userId,"sessions-revoked",1);
+    return {ok:true as const};
   });
 }

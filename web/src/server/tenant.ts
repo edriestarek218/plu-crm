@@ -32,3 +32,12 @@ export async function withTenant<T>(session: Session, fn: () => Promise<T>): Pro
     return tenantStore.run({ organizationId: session.organizationId!, database: tx as unknown as Database }, fn);
   });
 }
+
+// For callers with no user session, such as provider webhooks. The caller must authenticate the request first.
+export async function withOrganization<T>(organizationId: string, fn: () => Promise<T>): Promise<T> {
+  if (tenantStore.getStore()) throw new AccessError();
+  return db.transaction(async (tx) => {
+    await tx.execute(drizzleSql`select set_config('app.current_org', ${organizationId}, true)`);
+    return tenantStore.run({ organizationId, database: tx as unknown as Database }, fn);
+  });
+}

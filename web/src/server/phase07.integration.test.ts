@@ -1,3 +1,4 @@
+import { technicalSession } from "@/test/technical-session";
 import bcrypt from "bcryptjs";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -209,7 +210,7 @@ it("stores chocolate lines without multiplying them into invoice revenue", async
 });
 
 it("renews a lease that outlives the original window and refuses a stale worker commit", async () => {
-  const queued = await enqueueJob(owner, "finance.recalculate", `phase07-lease-${Date.now()}`);
+  const queued = await enqueueJob(technicalSession(owner), "finance.recalculate", `phase07-lease-${Date.now()}`);
   expect(queued.ok).toBe(true);
   if (!queued.ok) return;
   const first = await claimNextJob(devOrg);
@@ -232,7 +233,7 @@ it("renews a lease that outlives the original window and refuses a stale worker 
 });
 
 it("runs one recalculation job once and protects a custom field version", async () => {
-  const queued = await enqueueJob(owner, "finance.recalculate", `phase07-run-${Date.now()}`);
+  const queued = await enqueueJob(technicalSession(owner), "finance.recalculate", `phase07-run-${Date.now()}`);
   expect(queued.ok).toBe(true);
   if (!queued.ok) return;
   const claimed = await claimNextJob(devOrg);

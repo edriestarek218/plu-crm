@@ -196,8 +196,10 @@ export async function createTaskAction(formData: FormData) {
 export async function completeTaskAction(formData: FormData) {
   const session = await requireUser();
   const result = await completeTask(session, String(formData.get("id") ?? ""), Number(formData.get("expectedVersion") ?? 0));
-  if (!result.ok) redirect(`/crm/tasks?error=${encodeURIComponent(result.error)}`);
-  redirect("/crm/tasks?view=done");
+  const requested = String(formData.get("return") ?? "");
+  const back = requested.startsWith("/crm/") && !requested.startsWith("//") ? requested : "";
+  if (!result.ok) redirect(back ? withQuery(back, "error", result.error) : `/crm/tasks?error=${encodeURIComponent(result.error)}`);
+  redirect(back || "/crm/tasks?view=done");
 }
 
 export async function recordFollowUpAction(formData: FormData) {

@@ -48,7 +48,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <article key={card.id} className="rounded-lg border border-line bg-porcelain p-4">
               <h2 className="text-sm text-ink/70">{card.label}</h2>
               <p className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">{card.value}</p>
-              <p className="mt-2 text-sm text-ink/70">{card.comparison === 0 && card.value === 0 ? "No comparable data" : card.comparison === 0 ? "New activity" : `${delta! >= 0 ? "+" : ""}${delta} (${percent}%) versus the previous period`}</p>
+              <p className="mt-2 text-sm text-ink/70">{card.comparison === null ? "Comparison unavailable" : card.comparison === 0 && card.value === 0 ? "No comparable data" : card.comparison === 0 ? "New activity" : `${delta! >= 0 ? "+" : ""}${delta} (${percent}%) versus the previous period`}</p>
               <p className="mt-2 text-xs leading-5 text-ink/60">{card.definition}</p>
               {card.series.length ? <p className="mt-2 text-xs text-ink/50">{card.series.map((point) => `${point.day.slice(5)} ${point.n}`).join(" · ")}</p> : <p className="mt-2 text-xs text-ink/50">No records in this period.</p>}
               <Link className="mt-3 inline-block text-sm text-leaf underline decoration-gold underline-offset-4" href={card.href}>Open the records</Link>

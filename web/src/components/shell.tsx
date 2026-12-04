@@ -1,215 +1,53 @@
 "use client";
-
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, useRef } from "react";
+import { Bell, BriefcaseBusiness, Building2, ChartNoAxesCombined, ChevronDown, CircleDollarSign, Headphones, LayoutDashboard, ListChecks, Menu, Pin, Search, Settings, SlidersHorizontal, Users, X } from "lucide-react";
 import { logoutAction, setDirectionAction, setSidebarAction } from "@/app/actions";
 
-export type ShellLink = { href: string; label: string; workspace: string };
+export type ShellLink = { href:string; label:string; workspace:string };
+const icons = {Dashboard:LayoutDashboard,"My Work":ListChecks,Customers:Building2,Sales:BriefcaseBusiness,Service:Headphones,Finance:CircleDollarSign,Reports:ChartNoAxesCombined,Employees:Users,Settings,Studio:SlidersHorizontal};
+const arabic:Record<string,string>={Dashboard:"لوحة المعلومات","My Work":"عملي",Customers:"العملاء",Sales:"المبيعات",Service:"خدمة العملاء",Finance:"المالية",Reports:"التقارير",Employees:"الموظفون",Settings:"الإعدادات",Studio:"الاستوديو",Contacts:"جهات الاتصال",Leads:"الفرص",Pipeline:"مسار المبيعات",Tasks:"المهام","Follow-ups":"المتابعات",Inbox:"صندوق الوارد",Tickets:"التذاكر",Channels:"القنوات",Notifications:"الإشعارات",Analytics:"التحليلات",Operations:"العمليات",Access:"الصلاحيات",Supervision:"الإشراف",Organization:"المؤسسة","Sales operations":"عمليات المبيعات","Order references":"مراجع الطلبات",Evidence:"الأدلة",Handover:"التسليم",Targets:"الأهداف","Sales invoices":"فواتير المبيعات",Exceptions:"الاستثناءات","Missing invoices":"الفواتير الناقصة",Reconciliation:"التسوية",Signoff:"الاعتماد",Chocolate:"الشوكولاتة","Financial reports":"التقارير المالية","Data exchange":"تبادل البيانات",Columns:"الأعمدة",Equations:"المعادلات",Coverage:"التغطية"};
 
-export function Shell({
-  productName,
-  attribution,
-  legallyCleared,
-  organizationName,
-  synthetic,
-  userName,
-  roleLabel,
-  collapsed,
-  links,
-  children,
-}: {
-  productName: string;
-  attribution: string;
-  legallyCleared: boolean;
-  organizationName: string | null;
-  synthetic: boolean;
-  userName: string;
-  roleLabel: string;
-  collapsed: boolean;
-  links: ShellLink[];
-  children: React.ReactNode;
+export function Shell({productName,organizationName,synthetic,userName,roleLabel,collapsed,rtl,links,children}:{
+ productName:string;organizationName:string|null;synthetic:boolean;userName:string;roleLabel:string;collapsed:boolean;rtl:boolean;links:ShellLink[];children:React.ReactNode;
 }) {
-  const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const crumbs = crumbsFor(pathname, links);
-  const workspaces = links.reduce<Array<{ name: string; links: ShellLink[] }>>((groups, link) => {
-    const current = groups.at(-1);
-    if (!current || current.name !== link.workspace) groups.push({ name: link.workspace, links: [link] });
-    else current.links.push(link);
-    return groups;
-  }, []);
-
-  return (
-    <div className="min-h-screen bg-paper text-ink md:grid" style={{ gridTemplateColumns: collapsed ? "4.5rem 1fr" : "16.5rem 1fr" }}>
-      <aside
-        data-sidebar
-        data-collapsed={collapsed ? "true" : "false"}
-        className={`${open ? "fixed inset-0 z-20 w-72" : "hidden"} border-e border-white/10 bg-leaf text-porcelain md:sticky md:top-0 md:block md:h-screen`}
-      >
-        <div className="flex h-full flex-col px-3 py-5">
-          <div className="border-b border-gold/50 px-2 pb-5">
-            <p className="font-[family-name:var(--font-display)] text-3xl tracking-tight">{collapsed ? productName.slice(0, 1) : productName}</p>
-            {collapsed ? null : <p className="mt-1 text-xs tracking-wide text-gold">{attribution}</p>}
-            {collapsed || legallyCleared ? null : (
-              <p className="mt-2 text-[11px] leading-4 text-porcelain/70">Working name. Not a statement of legal clearance.</p>
-            )}
-          </div>
-          <nav className="mt-5 grid min-h-0 flex-1 content-start gap-1 overflow-y-auto" aria-label="Workspaces">
-            {workspaces.map((group) => (
-              <div key={group.name} className="grid gap-1">
-                {collapsed ? null : <p className="px-3 pt-3 text-[11px] uppercase tracking-[0.14em] text-gold/80">{group.name}</p>}
-                {group.links.map((link) => {
-                  const active = pathname === link.href || (link.href !== "/" && pathname.startsWith(link.href));
-                  return (
-                    <Link
-                      key={link.href}
-                      href={link.href}
-                      onClick={() => setOpen(false)}
-                      className={`rounded-md px-3 py-2 text-sm ${active ? "bg-porcelain/10 text-gold" : "text-porcelain/85 hover:bg-porcelain/5"}`}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {collapsed ? link.label.slice(0, 1) : link.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-          <div className="mt-auto border-t border-white/10 pt-4 text-sm">
-            {collapsed ? null : (
-              <>
-                <p className="px-2 font-medium">{userName}</p>
-                <p className="px-2 text-xs text-porcelain/70">{roleLabel}</p>
-                <p className="mt-2 px-2 text-xs text-porcelain/70">{organizationName ?? "No organization"}</p>
-              </>
-            )}
-            <form action={setSidebarAction} className="mt-3 hidden md:block">
-              <input type="hidden" name="collapsed" value={collapsed ? "false" : "true"} />
-              <input type="hidden" name="return" value={pathname} />
-              <button className="w-full rounded-md px-3 py-2 text-start text-xs text-porcelain/80 hover:bg-porcelain/5" type="submit">
-                {collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              </button>
-            </form>
-            <form action={logoutAction} className="mt-1">
-              <button className="w-full rounded-md px-3 py-2 text-start text-xs text-porcelain/80 hover:bg-porcelain/5" type="submit">
-                {collapsed ? "Out" : "Sign out"}
-              </button>
-            </form>
-          </div>
-        </div>
-      </aside>
-      <div className="min-w-0">
-        <header className="flex items-center gap-3 border-b border-line bg-porcelain px-4 py-3">
-          <button className="rounded-md border border-line px-3 py-1.5 text-sm md:hidden" type="button" onClick={() => setOpen((value) => !value)}>
-            Menu
-          </button>
-          <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.14em] text-ink/55">{organizationName ?? "PLU"}</p>
-            <nav aria-label="Breadcrumb" className="truncate text-sm text-ink/80">
-              {crumbs.map((crumb, index) => (
-                <span key={crumb.href}>
-                  {index > 0 ? <span className="px-1 text-ink/35">/</span> : null}
-                  <Link href={crumb.href}>{crumb.label}</Link>
-                </span>
-              ))}
-            </nav>
-          </div>
-          <div className="ms-auto flex items-center gap-2">
-            <form action={setDirectionAction}>
-              <input type="hidden" name="return" value={pathname} />
-              <input type="hidden" name="dir" value="ltr" />
-              <button className="rounded-md px-2 py-1.5 text-sm hover:bg-paper" type="submit">
-                English
-              </button>
-            </form>
-            <form action={setDirectionAction}>
-              <input type="hidden" name="return" value={pathname} />
-              <input type="hidden" name="dir" value="rtl" />
-              <button className="rounded-md px-2 py-1.5 text-sm hover:bg-paper" type="submit">
-                العربية
-              </button>
-            </form>
-          </div>
-        </header>
-        {synthetic ? (
-          <p className="border-b border-gold/60 bg-porcelain px-4 py-2 text-sm text-ink/80">
-            Synthetic development organization. Figures on this screen are not client performance.
-          </p>
-        ) : null}
-        <div className="px-4 py-6 md:px-8">{children}</div>
-      </div>
-    </div>
-  );
+ const path=usePathname();
+ const drawer=useRef<HTMLDialogElement>(null), profile=useRef<HTMLDialogElement>(null), search=useRef<HTMLDialogElement>(null);
+ // A manual open/close choice is tied to the page it was made on, so navigating falls back to the active workspace without remounting.
+ const [choice,setChoice]=useState<{path:string;name:string}|null>(null);
+ const group=choice&&choice.path===path?choice.name:null;
+ const setGroup=(name:string)=>setChoice({path,name});
+ const [query,setQuery]=useState("");
+ const local=(s:string)=>rtl?arabic[s]||s:s;
+ const current=links.filter(l=>path===l.href||path.startsWith(l.href+"/")).sort((a,b)=>b.href.length-a.href.length)[0];
+ const navLinks=links.filter(l=>l.href!=="/crm/notifications");
+ const groups=[...new Set(navLinks.map(l=>l.workspace))];
+ const matches=links.filter(l=>local(l.label).toLowerCase().includes(query.trim().toLowerCase()));
+ const avatar=<b className="avatar">{userName.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("")}</b>;
+ function navigation(mobile:boolean) {
+   return <><div className="rail-brand"><b>{productName}</b><span>Powered by ScorTech</span></div>
+   <nav aria-label="Workspaces">{groups.map(name=>{
+     const items=navLinks.filter(l=>l.workspace===name);
+     const Icon=icons[name as keyof typeof icons]||Settings;
+     const open=(group??current?.workspace)===name;
+     return <div key={name} className="rail-group" data-active={current?.workspace===name}>{items.length===1?
+       <Link href={items[0].href} aria-current={current?.href===items[0].href?"page":undefined} title={local(name)} aria-label={local(name)} onClick={()=>drawer.current?.close()}><Icon/><span>{local(name)}</span></Link>:
+       <><button aria-expanded={open} aria-label={local(name)} title={local(name)} onClick={()=>setGroup(open?"":name)}><Icon/><span>{local(name)}</span><ChevronDown className="caret"/></button>{open&&<div className="subnav">{items.map(l=><Link key={l.href} href={l.href} aria-current={current?.href===l.href?"page":undefined} onClick={()=>drawer.current?.close()}>{local(l.label)}</Link>)}</div>}</>}</div>
+   })}</nav><div className="rail-foot">{mobile?<button onClick={()=>drawer.current?.close()} aria-label="Close"><X/><span>{rtl?"إغلاق":"Close"}</span></button>:<form action={setSidebarAction}><input type="hidden" name="return" value={path}/><input type="hidden" name="collapsed" value={String(!collapsed)}/><button title={collapsed?"Pin navigation":"Unpin navigation"}><Pin/><span>{collapsed?"Pin navigation":"Unpin navigation"}</span></button></form>}
+   <button aria-label={userName} onClick={()=>{drawer.current?.close();profile.current?.showModal()}}>{avatar}<span>{userName}</span></button></div></>
+ }
+ return <div className="app-frame"><a className="skip-link" href="#workspace">Skip to content</a>
+ <aside data-sidebar data-collapsed={collapsed} className="app-rail">{navigation(false)}</aside>
+ <dialog ref={drawer} className="drawer app-rail" aria-label="Navigation">{navigation(true)}</dialog>
+ <header className="app-bar"><button className="mobile-trigger" aria-label="Menu" onClick={()=>drawer.current?.showModal()}><Menu/></button>
+ <nav aria-label="Breadcrumb"><span>{organizationName??productName}</span><i>/</i><strong>{local(current?.label??"Dashboard")}</strong></nav>
+ <div className="bar-tools"><button title="Search workspaces" onClick={()=>{setQuery("");search.current?.showModal()}}><Search/><span>{rtl?"بحث":"Search"}</span></button>
+ {links.some(l=>l.href==="/crm/notifications")&&<Link href="/crm/notifications" aria-label={local("Notifications")} title={local("Notifications")}><Bell/></Link>}
+ <form action={setDirectionAction}><input type="hidden" name="return" value={path}/><input type="hidden" name="dir" value={rtl?"ltr":"rtl"}/><button>{rtl?"English":"العربية"}</button></form>
+ <button aria-label={userName} onClick={()=>profile.current?.showModal()}>{avatar}</button></div></header>
+ <div id="workspace" tabIndex={-1} className="workspace">{synthetic&&<small className="environment">{rtl?"بيئة تجريبية":"Demo workspace"}</small>}{children}</div>
+ <dialog ref={profile} className="plu-dialog" aria-label="Profile"><div className="dialog-head"><h2>{userName}</h2><button onClick={()=>profile.current?.close()} aria-label="Close"><X/></button></div><p>{roleLabel} · {organizationName}</p><Link className="block mb-3 underline" href="/account/password" onClick={()=>profile.current?.close()}>{rtl?"تغيير كلمة المرور":"Change password"}</Link><form action={logoutAction}><button className="primary">{rtl?"تسجيل الخروج":"Sign out"}</button></form></dialog>
+ <dialog ref={search} className="plu-dialog" aria-label="Search workspaces"><div className="dialog-head"><h2>{rtl?"بحث في مساحات العمل":"Find a workspace"}</h2><button onClick={()=>search.current?.close()} aria-label="Close"><X/></button></div><input aria-label="Search workspaces" autoFocus value={query} onChange={e=>setQuery(e.target.value)}/><div className="search-results">{matches.map(l=><Link key={l.href} href={l.href} onClick={()=>search.current?.close()}>{local(l.label)}<small>{local(l.workspace)}</small></Link>)}{!matches.length&&<p>{rtl?"لا توجد نتائج":"No matching workspaces."}</p>}</div></dialog></div>
 }
 
-function crumbsFor(pathname: string, links: ShellLink[]) {
-  if (pathname.startsWith("/studio/equations/")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/studio/equations", label: "Equations" },
-      { href: pathname, label: "Equation" },
-    ];
-  }
-  if (pathname.startsWith("/studio/coverage")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/studio/coverage", label: "Coverage" },
-    ];
-  }
-  if (pathname.startsWith("/studio/columns")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/studio/columns", label: "Columns" },
-    ];
-  }
-  if (pathname.startsWith("/studio/equations")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/studio/equations", label: "Equations" },
-    ];
-  }
-  if (pathname.startsWith("/crm/leads/")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/crm/leads", label: "Leads" },
-      { href: pathname, label: "Lead" },
-    ];
-  }
-  if (pathname.startsWith("/crm/customers/")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/crm/customers", label: "Customers" },
-      { href: pathname, label: "Profile" },
-    ];
-  }
-  if (pathname.startsWith("/crm")) {
-    const label = pathname.includes("inbox") ? "Inbox" : pathname.includes("tickets") ? "Tickets" : pathname.includes("channels") ? "Channels" : pathname.includes("notifications") ? "Notifications" : pathname.includes("follow-ups") ? "Follow-ups" : pathname.includes("tasks") ? "Tasks" : pathname.includes("pipeline") ? "Pipeline" : pathname.includes("leads") ? "Leads" : pathname.includes("contacts") ? "Contacts" : pathname.includes("analytics") ? "Analytics" : pathname.includes("operations") ? "Operations" : pathname.includes("settings") ? "Organization" : pathname.includes("admin") ? "Access" : "Customers";
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: pathname, label },
-    ];
-  }
-  if (pathname.startsWith("/exchange")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/exchange", label: "Data exchange" },
-    ];
-  }
-  if (pathname.startsWith("/sales")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/sales", label: "Sales" },
-      { href: pathname, label: pathname === "/sales" ? "Overview" : "Workspace" },
-    ];
-  }
-  if (pathname.startsWith("/finance")) {
-    return [
-      { href: "/", label: "Dashboard" },
-      { href: "/finance", label: "Finance" },
-      { href: pathname, label: pathname === "/finance" ? "Overview" : "Workspace" },
-    ];
-  }
-  const current = links.find((link) => link.href === pathname);
-  return [{ href: "/", label: current?.label ?? "Dashboard" }];
-}

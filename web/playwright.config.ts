@@ -5,6 +5,7 @@ export default defineConfig({
   workers: 1,
   globalSetup: "./e2e/global-setup.mjs",
   use: {
+    channel: process.env.PLU_BROWSER_CHANNEL || undefined,
     baseURL: "http://127.0.0.1:3100",
     trace: "retain-on-failure",
   },
@@ -15,6 +16,8 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       ...process.env,
+      AUTH_COOKIE_SECURE: "false",
+      APP_DATABASE_URL: "postgresql://plu_app:plu-app-dev-password@localhost:5433/plu_e2e",
       DATABASE_URL: "postgresql://plu:plu-dev-password@localhost:5433/plu_e2e",
     },
   },

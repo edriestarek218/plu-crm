@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
-import { assignRole, createCustomRole, createMember, createTeam, resetMemberAccess, setMemberActive } from "@/server/admin/directory";
+import { endMemberSessions, assignPlacement, assignRole, createCustomRole, createMember, createTeam, resetMemberAccess, setMemberActive } from "@/server/admin/directory";
 import { enqueueJob } from "@/server/jobs/queue";
 import { hasGrant } from "@/server/access";
 import { generateTemporaryPassword } from "@/server/ops/passwords";
@@ -71,5 +71,16 @@ export async function createRoleAction(formData: FormData) {
     grants: formData.getAll("grant").map((value) => String(value)),
   });
   if (!result.ok) redirect(`/admin/access?error=${encodeURIComponent(result.error)}`);
+  redirect("/admin/access?saved=1");
+}
+
+export async function placementAction(data:FormData) {
+  const result=await assignPlacement(await requireUser(),String(data.get("userId")),String(data.get("department")||""),String(data.get("team")||""));
+  if (!result.ok) redirect("/admin/access?error="+encodeURIComponent(result.error));
+  redirect("/admin/access?saved=1");
+}
+export async function revokeMemberSessionsAction(data:FormData) {
+  const result=await endMemberSessions(await requireUser(),String(data.get("userId")));
+  if (!result.ok) redirect("/admin/access?error="+encodeURIComponent(result.error));
   redirect("/admin/access?saved=1");
 }

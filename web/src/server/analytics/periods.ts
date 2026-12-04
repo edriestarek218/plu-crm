@@ -116,6 +116,13 @@ export function comparisonRange(key: string, current: Range, timeZone: string): 
   if (key === "this_week") return reportingRange("last_week", timeZone, new Date(current.end.getTime() - 1));
   if (key === "this_quarter") return reportingRange("last_quarter", timeZone, new Date(current.end.getTime() - 1));
   if (key === "today") return reportingRange("yesterday", timeZone, new Date(current.end.getTime() - 1));
+  // A completed calendar period is compared with the calendar period before it, not an equal-length window.
+  // The anchor is one millisecond before the completed period starts, so "this_*" resolves to the prior period.
+  const before = new Date(current.start.getTime() - 1);
+  if (key === "last_month") return reportingRange("this_month", timeZone, before);
+  if (key === "last_year") return reportingRange("this_year", timeZone, before);
+  if (key === "last_week") return reportingRange("this_week", timeZone, before);
+  if (key === "last_quarter") return reportingRange("this_quarter", timeZone, before);
   return previousRange(current);
 }
 

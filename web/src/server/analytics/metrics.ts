@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { organizations } from "../db/schema";
 import { currentDb, withTenant } from "../tenant";
+import { activityRange, type ActivityFilters } from "./crm-activity";
 import { RANGE_KEYS, comparisonRange, reportingRange, type Range } from "./periods";
 
 export type MetricCard = {
@@ -108,6 +109,17 @@ export async function rememberAnalyticsRange(session: Session, rangeKey: string)
       values (app_current_org(), ${session.userId}::uuid, ${rangeKey})
       on conflict (organization_id, user_id) do update set range_key = excluded.range_key
     `);
+  });
+}
+
+/** Finance event cards only. Requires finance.analytics:read. Used by the Owner dashboard's authorized financial section. */
+export async function financeAnalytics(session: Session, filters: ActivityFilters) {
+  if (!session.organizationId || !hasGrant(session, "finance.analytics", "read")) return null;
+  return withTenant(session, async () => {
+    const [org] = await currentDb().select().from(organizations).where(sql`${organizations.id} = ${session.organizationId}`).limit(1);
+    const zone = org?.reportingTimezone || "UTC";
+    const { current, previous, error } = activityRange(filters, zone);
+    return { zone, current, previous, error, cards: error ? [] : await financeCards(current, previous, zone) };
   });
 }
 

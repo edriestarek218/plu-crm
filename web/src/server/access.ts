@@ -20,7 +20,14 @@ export class AccessError extends Error {
   }
 }
 
+export const TECHNICAL_ROLE = "scortech_technical";
+
+export function technicalResource(resource: string) {
+  return ["studio", "formula", "finance.calculations"].includes(resource);
+}
+
 export function hasGrant(session: Session, resource: string, action: string) {
+  if (technicalResource(resource) !== session.roles.includes(TECHNICAL_ROLE)) return false;
   return session.grants.includes(grantKey(resource, action));
 }
 
@@ -46,7 +53,7 @@ export function omitConfidentialFinanceColumns<T extends { fieldKey: string }>(s
   });
 }
 
-export function isOwner(session: Session) {
+export function canManageStudio(session: Session) {
   return Boolean(session.organizationId) && hasGrant(session, "studio", "write") && hasGrant(session, "formula", "publish");
 }
 
@@ -58,6 +65,6 @@ export function assertFinance(session: Session) {
   if (!canSeeFinance(session)) throw new AccessError();
 }
 
-export function assertOwner(session: Session) {
-  if (!isOwner(session)) throw new AccessError();
+export function assertStudioAccess(session: Session) {
+  if (!canManageStudio(session)) throw new AccessError();
 }

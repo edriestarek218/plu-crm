@@ -1,3 +1,6 @@
+import { FormDrawer } from "@/components/form-drawer";
+import { CustomerForm } from "@/components/customer-form";
+import { createCustomerAction } from "@/app/crm-actions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
@@ -45,7 +48,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Apply</button>
       </form>
       <div className="mt-4 flex flex-wrap gap-4 text-sm">
-        {hasGrant(session, "crm.customers", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/new">Create customer</Link> : null}
+        {hasGrant(session, "crm.customers", "write") ? <FormDrawer label="Create customer"><CustomerForm action={createCustomerAction} employees={choices.employees} departments={choices.departments} submitLabel="Create customer" /></FormDrawer> : null}
         {hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/export">Export CSV</a> : null}
         {hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/export?format=xlsx">Export XLSX</a> : null}
         {hasGrant(session, "import", "commit") && hasGrant(session, "crm.customers", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/import">Import</Link> : null}

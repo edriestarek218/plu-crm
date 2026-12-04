@@ -79,7 +79,7 @@ export async function completeTask(session: Session, id: string, expectedVersion
   });
 }
 
-export async function listTasks(session: Session, query: { view?: string; page?: number }) {
+export async function listTasks(session: Session, query: { view?: string; assigned?: string; page?: number }) {
   if (!session.organizationId || !hasGrant(session, "crm.tasks", "read")) return null;
   return withTenant(session, async () => {
     const today = await reportingDate();
@@ -88,6 +88,7 @@ export async function listTasks(session: Session, query: { view?: string; page?:
     const filters = [isNull(tasks.archivedAt)];
     const scope = await taskScope(session);
     if (scope) filters.push(scope);
+    if (query.assigned && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(query.assigned)) filters.push(eq(tasks.assignedEmployeeId, query.assigned));
     if (query.view === "mine" && employee) filters.push(eq(tasks.assignedEmployeeId, employee.id));
     if (query.view === "today") filters.push(eq(tasks.dueOn, today));
     if (query.view === "upcoming") filters.push(sql`${tasks.dueOn} > ${today}::date and ${tasks.status} = 'open'`);
@@ -215,6 +216,53 @@ export async function followUpsForLead(session: Session, leadId: string) {
     return currentDb().select({ followUp: followUps }).from(followUps).leftJoin(leads, eq(leads.id, followUps.leadId)).where(and(eq(followUps.leadId, leadId), scope)).orderBy(desc(followUps.createdAt)).then((rows) => rows.map((row) => row.followUp));
   });
 }
+
+/** Current user's own tasks and follow-ups, grouped for the My Work workspace. Reuses existing tables and scopes. */
+export async function myWork(session: Session) {
+  const canTasks = hasGrant(session, "crm.tasks", "read");
+  const canFollowUps = hasGrant(session, "crm.followups", "read");
+  if (!session.organizationId || (!canTasks && !canFollowUps)) return null;
+  return withTenant(session, async () => {
+    const today = await reportingDate();
+    const employee = await actorEmployee(session);
+    const result = {
+      today, canTasks, canFollowUps, hasEmployee: Boolean(employee),
+      overdue: [] as TaskRow[], dueToday: [] as TaskRow[], upcoming: [] as TaskRow[], completed: [] as TaskRow[],
+      queue: [] as FollowUpRow[], attempts: [] as FollowUpRow[],
+    };
+    if (!employee) return result;
+    if (canTasks) {
+      const scope = await taskScope(session);
+      const base = () => currentDb().select({ task: tasks, customerName: customers.displayName, leadTitle: leads.title })
+        .from(tasks)
+        .leftJoin(customers, eq(customers.id, tasks.customerId))
+        .leftJoin(leads, eq(leads.id, tasks.leadId));
+      const mine = and(isNull(tasks.archivedAt), eq(tasks.assignedEmployeeId, employee.id), scope);
+      const open = await base().where(and(mine, eq(tasks.status, "open"))).orderBy(sql`${tasks.dueOn} asc nulls last`, desc(tasks.createdAt)).limit(200);
+      for (const row of open) {
+        const due = row.task.dueOn;
+        if (due && due < today) result.overdue.push(row);
+        else if (due === today) result.dueToday.push(row);
+        else result.upcoming.push(row);
+      }
+      result.completed = await base().where(and(mine, eq(tasks.status, "done"))).orderBy(desc(tasks.completedAt)).limit(8);
+    }
+    if (canFollowUps) {
+      const scope = await followUpScope(session);
+      const base = () => currentDb().select({ followUp: followUps, customerName: customers.displayName, leadTitle: leads.title, businessNumber: leads.businessNumber })
+        .from(followUps)
+        .leftJoin(customers, eq(customers.id, followUps.customerId))
+        .leftJoin(leads, eq(leads.id, followUps.leadId));
+      const mine = and(or(eq(followUps.employeeId, employee.id), eq(leads.assignedEmployeeId, employee.id)), scope);
+      result.queue = await base().where(and(mine, sql`${followUps.completedAt} is null`)).orderBy(asc(followUps.scheduledOn)).limit(50);
+      result.attempts = await base().where(and(mine, sql`${followUps.completedAt} is not null`)).orderBy(desc(followUps.completedAt)).limit(8);
+    }
+    return result;
+  });
+}
+
+type TaskRow = { task: typeof tasks.$inferSelect; customerName: string | null; leadTitle: string | null };
+type FollowUpRow = { followUp: typeof followUps.$inferSelect; customerName: string | null; leadTitle: string | null; businessNumber: string | null };
 
 export async function taskCounts(session: Session) {
   if (!hasGrant(session, "crm.tasks", "read")) return null;

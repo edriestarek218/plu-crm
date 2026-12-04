@@ -4,7 +4,7 @@ import { editableFieldText } from "@/lib/field-display";
 import { normalizePercentageInput } from "@/lib/percentage";
 import { RESERVED_FIELD_KEYS, RESERVED_SOURCE_HEADERS } from "@/lib/import-headers";
 import { presentOperationalColumns, type CatalogField } from "@/lib/invoice-columns";
-import { isOwner, type Session } from "./access";
+import { canManageStudio, type Session } from "./access";
 import { supportsCalculations } from "./datasets/capabilities";
 import { currentDb, withTenant } from "./tenant";
 import {
@@ -236,7 +236,7 @@ async function replacePermissions(fieldId: string, permissions: FieldPermissionI
 }
 
 export async function createDataset(session: Session, input: { key: string; name: string; nameAr?: string }) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   const key = input.key.trim();
   if (!/^[a-z][a-z0-9_]*$/.test(key)) return { ok: false as const, error: "Dataset key must be a lowercase identifier." };
   if (!input.name.trim()) return { ok: false as const, error: "Dataset name is required." };
@@ -270,7 +270,7 @@ export async function createField(
     importHeader?: string;
   },
 ) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   const key = input.key.trim();
   if (!/^[a-z][a-z0-9_]*$/.test(key)) return { ok: false as const, error: "Column key must be a lowercase identifier." };
   if (!isFieldValueType(input.dataType)) return { ok: false as const, error: "That data type is not supported." };
@@ -373,7 +373,7 @@ export async function createCalculatedField(
     permissions?: FieldPermissionInput[];
   },
 ) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   if (!supportsCalculations(input.datasetKey)) {
     return { ok: false as const, error: "Calculated columns are not enabled for this dataset." };
   }
@@ -402,7 +402,7 @@ export async function createCalculatedField(
 }
 
 export async function updateFieldPresentation(session: Session, fieldId: string, input: FieldPresentationInput) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   const options = cleanOptions(input.options);
   if (!options.ok) return options;
   const validation = cleanValidation(input.validation);
@@ -460,7 +460,7 @@ async function updateFieldInner(
 }
 
 export async function moveField(session: Session, fieldId: string, direction: "up" | "down") {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [field] = await currentDb().select().from(fields).where(eq(fields.id, fieldId)).limit(1);
     if (!field) return { ok: false as const, error: "Column was not found." };
@@ -481,7 +481,7 @@ export async function changeFieldDataType(
   nextType: string,
   options: { approvedMigration?: boolean } = {},
 ) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   if (!isFieldValueType(nextType) && nextType !== "calculated") return { ok: false as const, error: "That data type is not supported." };
   return withTenant(session, () => changeFieldDataTypeInner(session, fieldId, nextType, options.approvedMigration === true));
 }
@@ -513,7 +513,7 @@ async function changeFieldDataTypeInner(session: Session, fieldId: string, nextT
 }
 
 export async function deleteField(session: Session, fieldId: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [field] = await currentDb().select().from(fields).where(eq(fields.id, fieldId)).limit(1);
     if (!field) return { ok: false as const, error: "Column was not found." };
@@ -706,7 +706,7 @@ export async function readableFieldIds(session: Session, fieldIds: string[]) {
 }
 
 export async function columnConfiguration(session: Session, datasetKey: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const datasetRows = await currentDb().select().from(datasets).orderBy(asc(datasets.name));
     const [dataset] = datasetRows.filter((item) => item.key === datasetKey);
@@ -853,7 +853,7 @@ export async function saveInvoiceFieldValues(session: Session, invoiceId: string
 }
 
 export async function inspectField(session: Session, fieldId: string) {
-  if (!isOwner(session)) return { ok: false as const, error: "Forbidden" };
+  if (!canManageStudio(session)) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [field] = await currentDb().select().from(fields).where(eq(fields.id, fieldId)).limit(1);
     if (!field) return { ok: false as const, error: "Column was not found." };

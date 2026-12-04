@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { authenticate, canSeeFinance, clearSession, isOwner, revokeUserSessions, setSession } from "@/server/auth";
+import { authenticate, canSeeFinance, clearSession, canManageStudio, revokeUserSessions, setSession } from "@/server/auth";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { commitImport, stageImport } from "@/server/import-workbook";
@@ -155,7 +155,7 @@ function permissionsFrom(formData: FormData) {
 
 export async function createDatasetAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const result = await createDataset(session, {
     key: String(formData.get("key") ?? ""),
     name: String(formData.get("name") ?? ""),
@@ -166,7 +166,7 @@ export async function createDatasetAction(formData: FormData) {
 
 export async function createColumnAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const options = String(formData.get("options") ?? "")
     .split(",")
     .map((item) => item.trim())
@@ -192,7 +192,7 @@ export async function createColumnAction(formData: FormData) {
 
 export async function updateColumnAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const maxLength = String(formData.get("maxLength") ?? "");
   const result = await updateFieldPresentation(session, String(formData.get("fieldId")), {
     label: String(formData.get("label") ?? ""),
@@ -223,7 +223,7 @@ export async function updateColumnAction(formData: FormData) {
 
 export async function moveColumnAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const direction = formData.get("direction") === "up" ? "up" : "down";
   const result = await moveField(session, String(formData.get("fieldId")), direction);
   redirect(result.ok ? columnReturn(formData, "&saved=1") : columnReturn(formData, `&error=${encodeURIComponent(result.error)}`));
@@ -231,7 +231,7 @@ export async function moveColumnAction(formData: FormData) {
 
 export async function changeColumnTypeAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const result = await changeFieldDataType(session, String(formData.get("fieldId")), String(formData.get("dataType") ?? ""), {
     approvedMigration: formData.get("approvedMigration") === "on",
   });
@@ -240,7 +240,7 @@ export async function changeColumnTypeAction(formData: FormData) {
 
 export async function saveDraftAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const key = String(formData.get("formulaKey"));
   const result = await saveDraft(session, key, String(formData.get("expression") ?? ""));
   redirect(result.ok ? `/studio/equations/${key}?draft=${result.versionId}` : `/studio/equations/${key}?error=${encodeURIComponent(result.error)}`);
@@ -248,7 +248,7 @@ export async function saveDraftAction(formData: FormData) {
 
 export async function runTestsAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const key = String(formData.get("formulaKey"));
   const expression = String(formData.get("expression") ?? "");
   const result = await runTestsForFormula(session, key, expression || undefined);
@@ -262,7 +262,7 @@ export async function runTestsAction(formData: FormData) {
 
 export async function publishAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const key = String(formData.get("formulaKey"));
   const result = await publishFormula(session, key, String(formData.get("versionId")));
   redirect(result.ok ? `/studio/equations/${key}?published=1` : `/studio/equations/${key}?error=${encodeURIComponent(result.error)}`);
@@ -270,7 +270,7 @@ export async function publishAction(formData: FormData) {
 
 export async function approveEquationAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const key = String(formData.get("formulaKey"));
   const result = await approveFormula(session, key, String(formData.get("versionId")), String(formData.get("note") ?? ""));
   redirect(result.ok ? `/studio/equations/${key}?approved=1` : `/studio/equations/${key}?error=${encodeURIComponent(result.error)}`);
@@ -278,7 +278,7 @@ export async function approveEquationAction(formData: FormData) {
 
 export async function previewEquationAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const key = String(formData.get("formulaKey"));
   const result = await previewFormula(session, key, String(formData.get("expression") ?? ""));
   const payload = result.ok ? encodeURIComponent(JSON.stringify({ changed: result.changed, locked: result.locked, rows: result.rows })) : "";
@@ -287,7 +287,7 @@ export async function previewEquationAction(formData: FormData) {
 
 export async function createEquationAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const permissions = ROLE_CODES.map((roleCode) => ({
     roleCode,
     canRead: formData.get(`read_${roleCode}`) === "on",
@@ -319,7 +319,7 @@ export async function createEquationAction(formData: FormData) {
 
 export async function addEquationTestAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const key = String(formData.get("formulaKey"));
   const result = await addFormulaTestCase(session, key, {
     description: String(formData.get("description") ?? ""),
@@ -331,7 +331,7 @@ export async function addEquationTestAction(formData: FormData) {
 
 export async function lockPeriodAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const result = await lockCalculationPeriod(session, {
     datasetKey: String(formData.get("datasetKey") ?? ""),
     periodStart: String(formData.get("periodStart") ?? ""),
@@ -343,7 +343,7 @@ export async function lockPeriodAction(formData: FormData) {
 
 export async function unlockPeriodAction(formData: FormData) {
   const session = await requireUser();
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const result = await unlockCalculationPeriod(session, String(formData.get("lockId") ?? ""));
   redirect(result.ok ? "/studio/equations?unlocked=1" : `/studio/equations?error=${encodeURIComponent(result.error)}`);
 }

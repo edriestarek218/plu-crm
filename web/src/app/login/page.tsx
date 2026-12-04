@@ -11,12 +11,10 @@ export default async function LoginPage({
       <section className="flex flex-col justify-between bg-leaf px-8 py-10 text-porcelain">
         <div>
           <p className="font-[family-name:var(--font-display)] text-5xl">PLU</p>
-          <p className="mt-3 text-sm tracking-wide text-gold">Powered by Scortech</p>
-          <p className="mt-6 max-w-xs text-sm leading-6 text-porcelain/75">
-            Working name and mark. This screen does not claim that either has been legally cleared.
-          </p>
+          <p className="mt-3 text-sm tracking-wide text-gold">Powered by ScorTech</p>
+
         </div>
-        <p className="text-sm text-porcelain/70">A configurable CRM. The first tenant does not define the product.</p>
+
       </section>
       <section className="flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-md">

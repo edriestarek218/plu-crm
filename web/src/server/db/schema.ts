@@ -1013,6 +1013,8 @@ export const conversations = pgTable("conversations", {
   subject: text("subject").notNull().default(""),
   status: text("status").notNull().default("new"),
   priority: text("priority").notNull().default("normal"),
+  /** Separate from lifecycle status: unassigned | ai_handling | human_handling | ai_copilot */
+  handlingMode: text("handling_mode").notNull().default("unassigned"),
   tags: jsonb("tags").$type<string[]>().notNull().default([]),
   lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
   lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1057,9 +1059,28 @@ export const messages = pgTable("messages", {
   body: text("body").notNull().default(""),
   replyToId: uuid("reply_to_id"),
   senderLabel: text("sender_label").notNull().default(""),
+  /** human | ai | ai_assisted | customer | integration | system */
+  actorKind: text("actor_kind").notNull().default("human"),
+  actorEmployeeId: uuid("actor_employee_id"),
+  ownershipVersionAtSend: integer("ownership_version_at_send"),
   provenance: text("provenance").notNull().default(""),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Pending AI generations. Invalidated when ownershipVersion no longer matches. */
+export const aiDispatchJobs = pgTable("ai_dispatch_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  conversationId: uuid("conversation_id").notNull(),
+  expectedOwnershipVersion: integer("expected_ownership_version").notNull(),
+  status: text("status").notNull().default("pending"),
+  suggestionBody: text("suggestion_body").notNull().default(""),
+  adapterKey: text("adapter_key").notNull().default("fake"),
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  invalidatedAt: timestamp("invalidated_at", { withTimezone: true }),
+  dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
 });
 
 export const messageAttachments = pgTable("message_attachments", {

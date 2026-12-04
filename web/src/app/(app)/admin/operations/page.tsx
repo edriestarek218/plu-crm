@@ -15,7 +15,7 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
     <main className="mx-auto max-w-4xl">
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Administration</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">Operations</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">Heavy work stays in this queue. The worker claims one job at a time, renews a 60 second lease while the job is running, and records a fence token. A second worker can claim the job only after that heartbeat stops. The original worker cannot commit once the fence has moved. Progress is shown when the job reports it. Customer, lead, and ticket saves stay on the page that started them.</p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">Track queued work, progress and completed operations.</p>
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       {params.saved ? <p className="mt-4 text-sm text-leaf">Queued.</p> : null}
       <ul className="mt-6 grid gap-3">

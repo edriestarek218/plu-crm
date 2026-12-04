@@ -92,6 +92,20 @@
       "when": 1796260000000,
       "tag": "0012_phase09",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796380000000,
+      "tag": "0013_studio_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0014_conversation_ownership",
+      "breakpoints": true
     }
   ]
 }

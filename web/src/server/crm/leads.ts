@@ -436,6 +436,7 @@ export async function crmDashboard(session: Session, days = 30) {
       estimatedValue: totals?.value ?? "0",
       stages,
       assigned,
+      employeeId: employee?.id ?? null,
       newCustomers: hasGrant(session, "crm.customers", "tenant") ? people?.created ?? 0 : null,
     };
   });

@@ -1,0 +1,17 @@
+failed to load config from C:\Users\Abdallah\Downloads\flower\plu\web\vitest.config.ts
+
+⎯⎯⎯⎯⎯⎯⎯ Startup Error ⎯⎯⎯⎯⎯⎯⎯⎯
+ReferenceError: __dirname is not defined
+    at eval (C:/Users/Abdallah/Downloads/flower/plu/web/vitest.config.ts:18:50)
+    at async ESModulesEvaluator.runInlinedModule (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/module-runner.js:913:3)
+    at async ModuleRunner.directRequest (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/module-runner.js:1146:59)
+    at async ModuleRunner.cachedRequest (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/module-runner.js:1053:73)
+    at async ModuleRunner.import (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/module-runner.js:1014:10)
+    at async runnerImport (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/chunks/config.js:35452:20)
+    at async runnerImportConfigFile (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/chunks/config.js:36044:45)
+    at async loadConfigFromFile (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/chunks/config.js:36021:42)
+    at async resolveConfig (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/chunks/config.js:35670:22)
+    at async _createServer (file:///C:/Users/Abdallah/Downloads/flower/plu/web/node_modules/vite/dist/node/chunks/config.js:25612:67)
+
+
+

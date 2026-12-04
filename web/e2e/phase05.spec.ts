@@ -1,3 +1,4 @@
+import { openWorkspace, signOut } from "./workspace";
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -19,7 +20,7 @@ test("owner records a conversation and a ticket without sending anything", async
   const ticketSubject = `Cracked vase ${stamp}`;
   await signIn(page, "owner@plu.local", "owner-plu-dev");
 
-  await page.getByRole("navigation", { name: "Workspaces" }).getByRole("link", { name: "Inbox", exact: true }).click();
+  await openWorkspace(page,"Inbox");
   await expect(page.getByRole("heading", { name: "Unified inbox" })).toBeVisible();
   await page.getByRole("link", { name: "Record a conversation" }).click();
   await page.getByLabel("Subject").fill(subject);
@@ -44,7 +45,7 @@ test("owner records a conversation and a ticket without sending anything", async
   await page.screenshot({ path: path.join(shots, "phase05-inbox-mobile.png"), fullPage: true });
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  await page.getByRole("link", { name: "Tickets", exact: true }).click();
+  await openWorkspace(page,"Tickets");
   await page.getByRole("link", { name: "Create ticket" }).click();
   await page.getByLabel("Subject").fill(ticketSubject);
   await page.getByLabel("Description").fill("The guest reported a cracked vase.");
@@ -72,7 +73,7 @@ test("owner records a conversation and a ticket without sending anything", async
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.screenshot({ path: path.join(shots, "phase05-tickets-rtl.png"), fullPage: true });
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, "finance@plu.local", "finance-plu-dev");
   await page.goto("/crm/inbox");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
@@ -84,8 +85,8 @@ test("owner records a conversation and a ticket without sending anything", async
 
 test("owner opens users and access", async ({ page }) => {
   await signIn(page, "owner@plu.local", "owner-plu-dev");
-  await page.getByRole("navigation", { name: "Workspaces" }).getByRole("link", { name: "Access", exact: true }).click();
+  await openWorkspace(page,"Access");
   await expect(page.getByRole("heading", { name: "Users and access" })).toBeVisible();
-  await expect(page.getByText("Active accounts:")).toBeVisible();
+  await expect(page.getByText(/active seats in use/)).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase05-access-desktop.png"), fullPage: true });
 });

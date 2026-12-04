@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { moveLeadStageAction } from "@/app/crm-actions";
 import { PipelineBoard } from "@/components/pipeline-board";
+import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
 import { leadChoices, listPipelines, pipelineBoard } from "@/server/crm/leads";
 
@@ -30,7 +31,15 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   return (
     <main className="mx-auto max-w-6xl">
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Pipeline</p>
-      <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">{board.pipeline.name}</h1>
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-[family-name:var(--font-display)] text-4xl text-leaf">{board.pipeline.name}</h1>
+        {hasGrant(session, "crm.leads", "read") ? (
+          <nav className="view-toggle" aria-label="Leads layout">
+            <Link href={`/crm/leads?pipeline=${encodeURIComponent(pipelineId)}`}>Table</Link>
+            <Link href={`/crm/pipeline?pipeline=${encodeURIComponent(pipelineId)}`} aria-current="page">Board</Link>
+          </nav>
+        ) : null}
+      </div>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-ink/75">These stage names are the configurable CRM default. They are not a verified client policy. The total is an estimate, not verified revenue.</p>
       {params.moved ? <p className="mt-4 text-sm text-leaf">Stage saved.</p> : null}
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
@@ -48,7 +57,6 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <label className="grid gap-1 text-sm">Expected from<input type="date" name="from" defaultValue={params.from ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
         <label className="grid gap-1 text-sm">Expected to<input type="date" name="to" defaultValue={params.to ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
         <button className="rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Apply</button>
-        <Link className="text-sm text-leaf underline decoration-gold underline-offset-4" href={`/crm/leads?pipeline=${pipelineId}`}>Table view</Link>
       </form>
       <p className="mt-4 text-sm text-ink/70">{board.counts.reduce((sum, row) => sum + Number(row.n || 0), 0)} matching leads. {board.rows.length} shown. Estimated open value {value.toFixed(2)}.</p>
       <p className="mt-2 flex flex-wrap gap-3 text-sm">{board.stages.map((stage) => {

@@ -1,3 +1,4 @@
+import { technicalSession } from "@/test/technical-session";
 import ExcelJS from "exceljs";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -352,9 +353,9 @@ it("refuses sales access to reads, saves, imports, and configuration", async () 
   expect((await saveDraft(finance, "EQ-FIN-GP-001", "if invoice_number is blank then blank else amount")).ok).toBe(false);
   expect((await publishFormula(sales, "EQ-FIN-GP-001", "00000000-0000-0000-0000-000000000000")).ok).toBe(false);
   expect((await createField(finance, { key: "blocked_note", label: "Blocked", dataType: "text", sourceKind: "manual", description: "" })).ok).toBe(false);
-  const created = await createField(owner, { key: "internal_note", label: "Internal note", dataType: "text", sourceKind: "manual", description: "Owner note" });
+  const created = await createField(technicalSession(owner), { key: "internal_note", label: "Internal note", dataType: "text", sourceKind: "manual", description: "Owner note" });
   expect(created.ok).toBe(true);
-  const renamed = await updateFieldPresentation(owner, field.id, { label: "Lead reference", description: field.description, sortOrder: field.sortOrder, hidden: false, required: false, archived: false });
+  const renamed = await updateFieldPresentation(technicalSession(owner), field.id, { label: "Lead reference", description: field.description, sortOrder: field.sortOrder, hidden: false, required: false, archived: false });
   expect(renamed.ok).toBe(true);
   const [lead] = await db.select().from(fields).where(eq(fields.id, field.id));
   expect(lead.key).toBe("lead_id");
@@ -368,19 +369,19 @@ it("keeps published gross profit while a draft exists and blocks a bad publish",
   const [sample] = await db.select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-RE"));
   const before = await db.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, sample.id));
   const beforeGp = before.find((item) => item.fieldKey === "calculated_gp")?.resultNumeric;
-  const draft = await saveDraft(owner, "EQ-FIN-GP-001", "if invoice_number is blank then blank else amount");
+  const draft = await saveDraft(technicalSession(owner), "EQ-FIN-GP-001", "if invoice_number is blank then blank else amount");
   expect(draft.ok).toBe(true);
   if (!draft.ok) return;
   await recalculateAll();
   const after = await db.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, sample.id));
   expect(after.find((item) => item.fieldKey === "calculated_gp")?.resultNumeric).toBe(beforeGp);
-  const published = await publishFormula(owner, "EQ-FIN-GP-001", draft.versionId);
+  const published = await publishFormula(technicalSession(owner), "EQ-FIN-GP-001", draft.versionId);
   expect(published.ok).toBe(false);
   const [still] = await db.select().from(formulas).where(eq(formulas.id, beforeFormula.id));
   expect(still.publishedVersionId).toBe(beforeFormula.publishedVersionId);
-  const invalid = await saveDraft(owner, "EQ-FIN-GP-001", "amount +");
+  const invalid = await saveDraft(technicalSession(owner), "EQ-FIN-GP-001", "amount +");
   expect(invalid.ok).toBe(false);
-  const cycle = await saveDraft(owner, "EQ-FIN-DUP-001", "if exception_status is blank then 0 else 1");
+  const cycle = await saveDraft(technicalSession(owner), "EQ-FIN-DUP-001", "if exception_status is blank then 0 else 1");
   expect(cycle.ok).toBe(false);
 });
 
@@ -388,7 +389,7 @@ it("refuses to archive or retype a column a published formula uses", async () =>
   const accounts = await people();
   const owner = session("owner@test.plu", "owner", accounts["owner@test.plu"].id);
   const [amount] = await db.select().from(fields).where(eq(fields.key, "amount"));
-  const archived = await updateFieldPresentation(owner, amount.id, {
+  const archived = await updateFieldPresentation(technicalSession(owner), amount.id, {
     label: amount.label,
     description: amount.description,
     sortOrder: amount.sortOrder,
@@ -397,14 +398,14 @@ it("refuses to archive or retype a column a published formula uses", async () =>
     archived: true,
   });
   expect(archived.ok).toBe(false);
-  const retyped = await changeFieldDataType(owner, amount.id, "integer");
+  const retyped = await changeFieldDataType(technicalSession(owner), amount.id, "integer");
   expect(retyped.ok).toBe(false);
   const [still] = await db.select().from(fields).where(eq(fields.id, amount.id));
   expect(still.dataType).toBe("decimal");
   expect(still.archived).toBe(false);
   await db.update(salesInvoices).set({ subtotal: "10.5000" }).where(eq(salesInvoices.invoiceNumber, "#INV-EXACT"));
   const [subtotal] = await db.select().from(fields).where(eq(fields.key, "subtotal"));
-  const fraction = await changeFieldDataType(owner, subtotal.id, "integer");
+  const fraction = await changeFieldDataType(technicalSession(owner), subtotal.id, "integer");
   expect(fraction.ok).toBe(false);
   const [subtotalStill] = await db.select().from(fields).where(eq(fields.id, subtotal.id));
   expect(subtotalStill.dataType).toBe("decimal");

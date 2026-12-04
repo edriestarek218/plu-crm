@@ -1,0 +1,234 @@
+[
+  {
+    "route": "/",
+    "status": 200,
+    "heading": "Good day, Owner",
+    "width": 1440,
+    "domReadyMs": 621.1000000014901,
+    "requests": 20
+  },
+  {
+    "route": "/crm/customers",
+    "status": 200,
+    "heading": "Customers",
+    "width": 1440,
+    "domReadyMs": 1586.800000000745,
+    "requests": 20
+  },
+  {
+    "route": "/crm/contacts",
+    "status": 200,
+    "heading": "Contacts",
+    "width": 1440,
+    "domReadyMs": 820.3000000007451,
+    "requests": 20
+  },
+  {
+    "route": "/crm/leads",
+    "status": 200,
+    "heading": "Leads",
+    "width": 1440,
+    "domReadyMs": 826.8000000007451,
+    "requests": 20
+  },
+  {
+    "route": "/crm/pipeline",
+    "status": 200,
+    "heading": "Default pipeline",
+    "width": 1440,
+    "domReadyMs": 792.5,
+    "requests": 20
+  },
+  {
+    "route": "/crm/tasks",
+    "status": 200,
+    "heading": "Tasks",
+    "width": 1440,
+    "domReadyMs": 728.6999999992549,
+    "requests": 20
+  },
+  {
+    "route": "/crm/follow-ups",
+    "status": 200,
+    "heading": "Follow-ups",
+    "width": 1440,
+    "domReadyMs": 691.7000000029802,
+    "requests": 19
+  },
+  {
+    "route": "/crm/inbox",
+    "status": 200,
+    "heading": "Unified inbox",
+    "width": 1440,
+    "domReadyMs": 699.8999999985099,
+    "requests": 20
+  },
+  {
+    "route": "/crm/tickets",
+    "status": 200,
+    "heading": "Tickets",
+    "width": 1440,
+    "domReadyMs": 839.4000000022352,
+    "requests": 20
+  },
+  {
+    "route": "/crm/channels",
+    "status": 200,
+    "heading": "Channels",
+    "width": 1440,
+    "domReadyMs": 691.6999999992549,
+    "requests": 20
+  },
+  {
+    "route": "/crm/notifications",
+    "status": 200,
+    "heading": "Notifications",
+    "width": 1440,
+    "domReadyMs": 717.6999999992549,
+    "requests": 19
+  },
+  {
+    "route": "/sales",
+    "status": 200,
+    "heading": "Sales",
+    "width": 1440,
+    "domReadyMs": 684.6000000014901,
+    "requests": 20
+  },
+  {
+    "route": "/sales/orders",
+    "status": 200,
+    "heading": "Order references",
+    "width": 1440,
+    "domReadyMs": 705.0999999977648,
+    "requests": 21
+  },
+  {
+    "route": "/sales/evidence",
+    "status": 200,
+    "heading": "Operational evidence",
+    "width": 1440,
+    "domReadyMs": 869.1000000014901,
+    "requests": 22
+  },
+  {
+    "route": "/sales/handover",
+    "status": 200,
+    "heading": "Handover",
+    "width": 1440,
+    "domReadyMs": 924.4000000022352,
+    "requests": 20
+  },
+  {
+    "route": "/sales/targets",
+    "status": 200,
+    "heading": "Targets",
+    "width": 1440,
+    "domReadyMs": 996,
+    "requests": 20
+  },
+  {
+    "route": "/finance",
+    "status": 200,
+    "heading": "Finance",
+    "width": 1440,
+    "domReadyMs": 678.1999999992549,
+    "requests": 19
+  },
+  {
+    "route": "/finance/invoices",
+    "status": 200,
+    "heading": "Sales invoices",
+    "width": 1440,
+    "domReadyMs": 1264.3999999985099,
+    "requests": 21
+  },
+  {
+    "route": "/finance/exceptions",
+    "status": 200,
+    "heading": "Finance exceptions",
+    "width": 1440,
+    "domReadyMs": 957.6999999992549,
+    "requests": 21
+  },
+  {
+    "route": "/finance/missing-invoices",
+    "status": 200,
+    "heading": "Missing invoice control",
+    "width": 1440,
+    "domReadyMs": 766.6999999992549,
+    "requests": 19
+  },
+  {
+    "route": "/finance/reconciliation",
+    "status": 200,
+    "heading": "Reconciliation",
+    "width": 1440,
+    "domReadyMs": 673.9000000022352,
+    "requests": 21
+  },
+  {
+    "route": "/finance/signoff",
+    "status": 200,
+    "heading": "Finance signoff",
+    "width": 1440,
+    "domReadyMs": 734.8999999985099,
+    "requests": 21
+  },
+  {
+    "route": "/finance/chocolate",
+    "status": 200,
+    "heading": "Chocolate sales",
+    "width": 1440,
+    "domReadyMs": 607.8000000007451,
+    "requests": 19
+  },
+  {
+    "route": "/finance/reports",
+    "status": 200,
+    "heading": "Financial reports",
+    "width": 1440,
+    "domReadyMs": 1360.199999999255,
+    "requests": 19
+  },
+  {
+    "route": "/exchange",
+    "status": 200,
+    "heading": "Import and export",
+    "width": 1440,
+    "domReadyMs": 895.6000000014901,
+    "requests": 20
+  },
+  {
+    "route": "/analytics",
+    "status": 200,
+    "heading": "Activity",
+    "width": 1440,
+    "domReadyMs": 1393.0999999977648,
+    "requests": 19
+  },
+  {
+    "route": "/admin/access",
+    "status": 500,
+    "heading": "Users and access",
+    "width": 1440,
+    "domReadyMs": 676.4000000022352,
+    "requests": 21
+  },
+  {
+    "route": "/admin/operations",
+    "status": 200,
+    "heading": "Operations",
+    "width": 1440,
+    "domReadyMs": 626.3000000007451,
+    "requests": 21
+  },
+  {
+    "route": "/settings/organization",
+    "status": 200,
+    "heading": "Reporting timezone",
+    "width": 1440,
+    "domReadyMs": 708.5,
+    "requests": 22
+  }
+]

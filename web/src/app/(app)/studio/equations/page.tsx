@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { createEquationAction, lockPeriodAction, unlockPeriodAction } from "@/app/actions";
 import { ExpressionBuilder } from "@/components/expression-builder";
 import { ROLE_CODES } from "@/lib/field-types";
-import { getSession, isOwner } from "@/server/auth";
+import { getSession, canManageStudio } from "@/server/auth";
 import { currentDb, withTenant } from "@/server/tenant";
 import { calculationPeriodLocks, datasets, fields, formulas } from "@/server/db/schema";
 
@@ -33,7 +33,7 @@ export default async function EquationsPage({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const params = await searchParams;
   const arabic = (await cookies()).get("plu_dir")?.value === "rtl";
   const needle = (params.q ?? "").trim().toLowerCase();

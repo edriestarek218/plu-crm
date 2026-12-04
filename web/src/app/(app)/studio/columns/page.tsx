@@ -8,7 +8,7 @@ import { RESERVED_FIELD_KEYS } from "@/lib/import-headers";
 import { presentOperationalColumns, type CatalogField } from "@/lib/invoice-columns";
 import { displayFieldText } from "@/lib/field-display";
 import { formatDecimal } from "@/lib/format";
-import { getSession, isOwner } from "@/server/auth";
+import { getSession, canManageStudio } from "@/server/auth";
 import { columnConfiguration, fieldUsage } from "@/server/columns";
 import { currentDb, withTenant } from "@/server/tenant";
 import { fieldValues } from "@/server/db/schema";
@@ -40,7 +40,7 @@ export default async function ColumnsPage({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const params = await searchParams;
   const arabic = (await cookies()).get("plu_dir")?.value === "rtl";
   const config = await columnConfiguration(session, params.dataset || "sales_invoice");

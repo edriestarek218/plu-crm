@@ -1,3 +1,4 @@
+import { technicalSession } from "@/test/technical-session";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -203,7 +204,7 @@ it("imports customers and contacts without merging on a repeated email", async (
 it("stores a custom customer field and keeps invoice export authorization", async () => {
   const listed = await listCustomers(owner, { q: "ليلى" });
   const customerId = listed?.rows[0]?.id ?? "";
-  const created = await createField(owner, { datasetKey: "customer", key: "nickname", label: "Nickname", dataType: "text", sourceKind: "manual", description: "" });
+  const created = await createField(technicalSession(owner), { datasetKey: "customer", key: "nickname", label: "Nickname", dataType: "text", sourceKind: "manual", description: "" });
   expect(created.ok).toBe(true);
   if (!created.ok) return;
   expect((await saveCustomerCustom(owner, customerId, created.id, "Laila")).ok).toBe(true);

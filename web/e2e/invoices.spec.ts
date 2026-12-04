@@ -1,3 +1,4 @@
+import { openWorkspace, signOut, switchUser } from "./workspace";
 import { expect, test } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -9,7 +10,7 @@ test("finance can read calculated gross profit and save a manual cost", async ({
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
-  await page.getByRole("link", { name: "Sales invoices" }).click();
+  await openWorkspace(page,"Sales invoices");
   await expect(page.getByRole("heading", { name: "Sales invoices" })).toBeVisible();
   await expect(page.getByText("5783.092")).toBeVisible();
   const row = page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" });
@@ -59,7 +60,8 @@ test("owner can run the published formula tests", async ({ page }) => {
   await page.getByLabel("Email").fill("owner@plu.local");
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("link", { name: "Equations" }).click();
+  await switchUser(page,"studio");
+  await openWorkspace(page,"Equations");
   await expect(page.getByRole("heading", { name: "Equation studio" })).toBeVisible();
   await page.locator("li", { hasText: "EQ-FIN-GP-001" }).getByRole("link", { name: "Open", exact: true }).click();
   await page.getByRole("button", { name: "Run tests" }).click();
@@ -78,7 +80,7 @@ test("synthetic ledger screenshots", async ({ page }) => {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "dashboard-finance.png"), fullPage: true });
-  await page.getByRole("link", { name: "Sales invoices" }).click();
+  await openWorkspace(page,"Sales invoices");
   await expect(page.getByRole("heading", { name: "Sales invoices" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "finance-invoices.png"), fullPage: true });
 
@@ -92,7 +94,7 @@ test("synthetic ledger screenshots", async ({ page }) => {
   await page.screenshot({ path: path.join(shots, "finance-invoices-rtl.png"), fullPage: true });
   await page.getByRole("button", { name: "English" }).click();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Email").fill("sales@plu.local");
   await page.getByLabel("Password").fill("sales-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -102,19 +104,22 @@ test("synthetic ledger screenshots", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "sales-denied.png"), fullPage: true });
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Email").fill("owner@plu.local");
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "dashboard-owner.png"), fullPage: true });
-  await page.getByRole("link", { name: "Equations" }).click();
+  await switchUser(page,"studio");
+  await openWorkspace(page,"Equations");
   await expect(page.getByRole("heading", { name: "Equation studio" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "studio-equations.png"), fullPage: true });
-  await page.getByRole("link", { name: "Columns" }).click();
+  await openWorkspace(page,"Columns");
   await expect(page.getByRole("heading", { name: "Column manager" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "studio-columns.png"), fullPage: true });
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await page.locator("aside").hover();
+  await page.getByTitle("Pin navigation",{exact:true}).click();
+  await page.getByTitle("Unpin navigation",{exact:true}).click();
   await expect(page.locator("[data-sidebar]")).toHaveAttribute("data-collapsed", "true");
   await page.reload();
   await expect(page.locator("[data-sidebar]")).toHaveAttribute("data-collapsed", "true");
@@ -183,6 +188,7 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
+  await switchUser(page,"studio");
   await page.goto("/studio/columns");
   const key = `e2e_${Date.now().toString(36)}`;
   const label = `Note ${key}`;
@@ -200,6 +206,7 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   });
   await add.getByRole("button", { name: "Add column" }).click();
   await expect(page.getByRole("heading", { name: label })).toBeVisible();
+  await switchUser(page,"owner");
   await page.goto("/finance/invoices");
   await expect(page.getByRole("columnheader", { name: new RegExp(label) })).toBeVisible();
   const row = page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" });
@@ -212,6 +219,7 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await savedInput.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(shots, "phase02b1-operational.png") });
 
+  await switchUser(page,"studio");
   await page.goto("/studio/columns?dataset=sales_invoice");
   await columnLink().click();
   await expect(page.getByRole("heading", { name: label })).toBeVisible();
@@ -220,15 +228,17 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await expect(page.getByRole("heading", { name: renamedLabel })).toBeVisible();
   await page.getByRole("button", { name: "Move earlier" }).click();
   await expect(page).toHaveURL(/saved=1/);
+  await switchUser(page,"owner");
   await page.goto("/finance/invoices");
   const renamed = page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" });
   await expect(renamed.getByLabel(`${renamedLabel} for #INV-SAMPLE-100`)).toHaveValue("kept-value");
 
+  await switchUser(page,"studio");
   await page.goto("/studio/columns?dataset=sales_invoice");
   await columnLink().click();
   await expect(page.locator("input[name='read_finance']")).toBeChecked();
   await expect(page.locator("input[name='write_finance']")).not.toBeChecked();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -239,38 +249,44 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await expect(financeRow.getByRole("textbox", { name: `${renamedLabel} for #INV-SAMPLE-100` })).toHaveCount(0);
   await expect(page.getByText("5783.092")).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Email").fill("owner@plu.local");
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
+  await switchUser(page,"studio");
   await page.goto("/studio/columns?dataset=sales_invoice");
   await columnLink().click();
   await expect(page.getByRole("heading", { name: renamedLabel })).toBeVisible();
   await page.getByLabel("Hidden").check();
   await page.getByRole("button", { name: "Save column" }).click();
   await expect(page.getByText("Configuration saved")).toBeVisible();
+  await switchUser(page,"owner");
   await page.goto("/finance/invoices");
   await expect(page.getByRole("columnheader", { name: new RegExp(renamedLabel) })).toHaveCount(0);
+  await switchUser(page,"studio");
   await page.goto("/studio/columns?dataset=sales_invoice");
   await columnLink().click();
   await expect(page.getByRole("heading", { name: renamedLabel })).toBeVisible();
   await page.getByLabel("Hidden").uncheck();
   await page.getByRole("button", { name: "Save column" }).click();
   await expect(page.getByText("Configuration saved")).toBeVisible();
+  await switchUser(page,"owner");
   await page.goto("/finance/invoices");
   await expect(page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" }).getByLabel(`${renamedLabel} for #INV-SAMPLE-100`)).toHaveValue("kept-value");
+  await switchUser(page,"studio");
   await page.goto("/studio/columns?dataset=sales_invoice");
   await columnLink().click();
   await expect(page.getByRole("heading", { name: renamedLabel })).toBeVisible();
   await page.getByLabel("Archived").check();
   await page.getByRole("button", { name: "Save column" }).click();
   await expect(page.getByText("Configuration saved")).toBeVisible();
+  await switchUser(page,"owner");
   await page.goto("/finance/invoices");
   await expect(page.getByRole("columnheader", { name: new RegExp(renamedLabel) })).toHaveCount(0);
   await expect(page.getByText("5783.092")).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Email").fill("sales@plu.local");
   await page.getByLabel("Password").fill("sales-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -295,6 +311,7 @@ test("owner publishes a calculated column and the invoice page shows it", async 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
 
+  await switchUser(page,"studio");
   await page.goto("/studio/columns?dataset=sales_invoice");
   const add = page.locator("form", { has: page.getByRole("button", { name: "Add column" }) });
   await add.getByLabel("Key").fill(feeKey);
@@ -310,6 +327,7 @@ test("owner publishes a calculated column and the invoice page shows it", async 
   await add.getByRole("button", { name: "Add column" }).click();
   await expect(page.getByRole("heading", { name: feeLabel })).toBeVisible();
 
+  await switchUser(page,"studio");
   await page.goto("/studio/equations");
   await expect(page.getByRole("heading", { name: "Equation studio" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Discovered workbook skeletons" })).toBeVisible();
@@ -335,6 +353,7 @@ test("owner publishes a calculated column and the invoice page shows it", async 
   await page.getByRole("button", { name: /Publish version/ }).click();
   await expect(page.getByText("Open records outside a locked date range were recalculated")).toBeVisible();
 
+  await switchUser(page,"owner");
   await page.goto("/finance/invoices");
   const row = page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" });
   const fee = row.getByLabel(`${feeLabel} for #INV-SAMPLE-100`);
@@ -351,11 +370,12 @@ test("owner publishes a calculated column and the invoice page shows it", async 
   await echo.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(shots, "phase02c-operational.png") });
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
+  
   await page.goto("/studio/equations");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
   await page.goto("/finance/invoices");

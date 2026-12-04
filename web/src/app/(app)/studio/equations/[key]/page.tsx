@@ -3,10 +3,10 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { addEquationTestAction, approveEquationAction, previewEquationAction, publishAction, runTestsAction, saveDraftAction } from "@/app/actions";
 import { ExpressionBuilder } from "@/components/expression-builder";
-import { getSession, isOwner } from "@/server/auth";
+import { getSession, canManageStudio } from "@/server/auth";
 import { currentDb, withTenant } from "@/server/tenant";
 import {
-  calculationResults,
+
   datasets,
   fields,
   formulaDependencies,
@@ -28,7 +28,7 @@ export default async function EquationPage({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (!isOwner(session)) redirect("/denied");
+  if (!canManageStudio(session)) redirect("/denied");
   const { key } = await params;
   const query = await searchParams;
   const arabic = (await cookies()).get("plu_dir")?.value === "rtl";
@@ -44,11 +44,10 @@ export default async function EquationPage({
       ? await currentDb().select().from(formulaDependencies).where(inArray(formulaDependencies.versionId, versionIds))
       : [];
     const events = await currentDb().select().from(formulaEvents).where(eq(formulaEvents.formulaId, formula.id)).orderBy(desc(formulaEvents.createdAt));
-    const results = await currentDb().select().from(calculationResults).where(eq(calculationResults.formulaId, formula.id)).limit(8);
-    return { formula, dataset, versions, cases, fieldRows, dependencies, events, results };
+    return { formula, dataset, versions, cases, fieldRows, dependencies, events };
   });
   if (!loaded) notFound();
-  const { formula, dataset, versions, cases, fieldRows, dependencies, events, results } = loaded;
+  const { formula, dataset, versions, cases, fieldRows, dependencies, events } = loaded;
   const published = versions.find((version) => version.id === formula.publishedVersionId);
   const draft = versions.find((version) => version.id === query.draft) ?? versions.find((version) => version.status === "draft");
   const approved = versions.find((version) => version.status === "approved");
@@ -246,16 +245,7 @@ export default async function EquationPage({
           </li>
         ))}
       </ul>
-      <h2 className="mt-8 text-lg font-medium">Latest results</h2>
-      <ul className="mt-2 text-sm">
-        {results.length === 0 ? <li>No calculated result is stored for this equation yet.</li> : null}
-        {results.map((result) => (
-          <li key={result.id}>
-            {result.status} · {result.resultText ?? result.resultNumeric ?? "blank"} · {result.calculatedAt.toISOString()}
-            {result.errorMessage ? ` · ${result.errorMessage}` : ""}
-          </li>
-        ))}
-      </ul>
+
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { technicalSession } from "@/test/technical-session";
 import ExcelJS from "exceljs";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -194,7 +195,7 @@ it("keeps the published gross profit and ignores a draft", async () => {
   const before = await db.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, gpInvoice.id));
   expect(before.find((item) => item.fieldKey === "calculated_gp")?.resultNumeric).toBe("5783.0920");
   expect(PUBLISHED_EXPRESSIONS["EQ-FIN-GP-001"]).toContain("amount - material_packaging_cost - actual_delivery_expense - other_direct_expenses");
-  const draft = await saveDraft(owner, "EQ-FIN-GP-001", "if invoice_number is blank then blank else 1");
+  const draft = await saveDraft(technicalSession(owner), "EQ-FIN-GP-001", "if invoice_number is blank then blank else 1");
   expect(draft.ok).toBe(true);
   await recalculateAll();
   const after = await db.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, gpInvoice.id));
@@ -207,7 +208,7 @@ it("keeps the published gross profit and ignores a draft", async () => {
   const adminAttempt = await publishFormula(admin, "EQ-FIN-GP-001", published.id);
   expect(adminAttempt.ok).toBe(false);
   if (!draft.ok || adminAttempt.ok) return;
-  const early = await publishFormula(owner, "EQ-FIN-GP-001", draft.versionId);
+  const early = await publishFormula(technicalSession(owner), "EQ-FIN-GP-001", draft.versionId);
   expect(early.ok).toBe(false);
   if (!early.ok) expect(early.error).toMatch(/approved/i);
 });
@@ -215,12 +216,12 @@ it("keeps the published gross profit and ignores a draft", async () => {
 it("imports an Excel percentage format as points and leaves a plain fraction alone", async () => {
   const accounts = await people();
   const owner = session("owner@formula.plu", "owner", accounts["owner@formula.plu"].id);
-  const percent = await createField(owner, { key: "fee_rate", label: "Fee rate", dataType: "percentage", sourceKind: "manual", description: "" });
-  const plain = await createField(owner, { key: "plain_rate", label: "Plain rate", dataType: "percentage", sourceKind: "manual", description: "" });
+  const percent = await createField(technicalSession(owner), { key: "fee_rate", label: "Fee rate", dataType: "percentage", sourceKind: "manual", description: "" });
+  const plain = await createField(technicalSession(owner), { key: "plain_rate", label: "Plain rate", dataType: "percentage", sourceKind: "manual", description: "" });
   expect(percent.ok && plain.ok).toBe(true);
   if (!percent.ok || !plain.ok) return;
   for (const [id, header] of [[percent.id, "Fee rate"], [plain.id, "Plain rate"]] as const) {
-    expect((await updateFieldPresentation(owner, id, { label: header, description: "", sortOrder: 200, hidden: false, required: false, archived: false, importHeader: header })).ok).toBe(true);
+    expect((await updateFieldPresentation(technicalSession(owner), id, { label: header, description: "", sortOrder: 200, hidden: false, required: false, archived: false, importHeader: header })).ok).toBe(true);
   }
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Flowers");
@@ -246,14 +247,14 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
   const owner = session("owner@formula.plu", "owner", accounts["owner@formula.plu"].id);
   const finance = session("finance@formula.plu", "finance", accounts["finance@formula.plu"].id);
   const lab = session("owner@formula.plu", "owner", accounts["owner@formula.plu"].id, labOrg);
-  const dataset = await createDataset(owner, { key: "studio_probe", name: "Studio probe" });
+  const dataset = await createDataset(technicalSession(owner), { key: "studio_probe", name: "Studio probe" });
   expect(dataset.ok).toBe(true);
-  const input = await createField(owner, { datasetKey: "studio_probe", key: "probe_amount", label: "Probe amount", dataType: "decimal", sourceKind: "manual", description: "" });
+  const input = await createField(technicalSession(owner), { datasetKey: "studio_probe", key: "probe_amount", label: "Probe amount", dataType: "decimal", sourceKind: "manual", description: "" });
   expect(input.ok).toBe(true);
   if (!input.ok) return;
   const recordId = crypto.randomUUID();
   expect((await saveConfigurableValue(owner, input.id, recordId, "10")).ok).toBe(true);
-  const untested = await createDraftEquation(owner, {
+  const untested = await createDraftEquation(technicalSession(owner), {
     datasetKey: "studio_probe",
     key: "EQ-PROBE-001",
     name: "Probe double",
@@ -263,22 +264,22 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
   });
   expect(untested.ok).toBe(true);
   if (!untested.ok) return;
-  const tooSoon = await approveFormula(owner, untested.key, untested.versionId, "too soon");
+  const tooSoon = await approveFormula(technicalSession(owner), untested.key, untested.versionId, "too soon");
   expect(tooSoon.ok).toBe(false);
   if (!tooSoon.ok) expect(tooSoon.error).toMatch(/test/i);
-  expect((await addFormulaTestCase(owner, untested.key, { description: "Double ten", expected: "20", row: { probe_amount: "10" } })).ok).toBe(true);
-  expect((await approveFormula(owner, untested.key, untested.versionId, "Probe only")).ok).toBe(true);
+  expect((await addFormulaTestCase(technicalSession(owner), untested.key, { description: "Double ten", expected: "20", row: { probe_amount: "10" } })).ok).toBe(true);
+  expect((await approveFormula(technicalSession(owner), untested.key, untested.versionId, "Probe only")).ok).toBe(true);
   const financeAttempt = await publishFormula(finance, untested.key, untested.versionId);
   expect(financeAttempt.ok).toBe(false);
   if (!financeAttempt.ok) expect(financeAttempt.error).toBe("Forbidden");
-  expect((await publishFormula(owner, untested.key, untested.versionId)).ok).toBe(true);
+  expect((await publishFormula(technicalSession(owner), untested.key, untested.versionId)).ok).toBe(true);
   const [doubled] = await db.select().from(fieldValues).where(eq(fieldValues.recordId, recordId));
   const stored = (await db.select().from(fieldValues).where(eq(fieldValues.recordId, recordId))).find((row) => row.valueDecimal === "20.0000");
   expect(stored?.valueDecimal).toBe("20.0000");
   expect(doubled).toBeTruthy();
   const [output] = await db.select().from(fields).where(eq(fields.key, "probe_double"));
   expect(output.key).toBe("probe_double");
-  const renamed = await updateFieldPresentation(owner, output.id, { label: "Probe result", description: "", sortOrder: output.sortOrder, hidden: false, required: false, archived: false });
+  const renamed = await updateFieldPresentation(technicalSession(owner), output.id, { label: "Probe result", description: "", sortOrder: output.sortOrder, hidden: false, required: false, archived: false });
   expect(renamed.ok).toBe(true);
   const [still] = await db.select().from(fields).where(eq(fields.id, output.id));
   expect(still.key).toBe("probe_double");
@@ -290,8 +291,8 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
   const seen = await withTenant(lab, () => currentDb().select().from(formulas));
   expect(seen.some((formula) => formula.key === "EQ-PROBE-001")).toBe(false);
 
-  expect((await createField(owner, { datasetKey: "studio_probe", key: "note_text", label: "Note", dataType: "text", sourceKind: "manual", description: "" })).ok).toBe(true);
-  const blocked = await createDraftEquation(owner, {
+  expect((await createField(technicalSession(owner), { datasetKey: "studio_probe", key: "note_text", label: "Note", dataType: "text", sourceKind: "manual", description: "" })).ok).toBe(true);
+  const blocked = await createDraftEquation(technicalSession(owner), {
     datasetKey: "studio_probe",
     key: "EQ-PROBE-BAD",
     name: "Bad",
@@ -300,9 +301,9 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
     newOutput: { key: "probe_bad", label: "Bad", dataType: "decimal" },
   });
   expect(blocked.ok).toBe(false);
-  expect((await createCalculatedField(owner, { datasetKey: "studio_probe", key: "probe_left", label: "Left", dataType: "decimal", description: "" })).ok).toBe(true);
-  expect((await createCalculatedField(owner, { datasetKey: "studio_probe", key: "probe_right", label: "Right", dataType: "decimal", description: "" })).ok).toBe(true);
-  const left = await createDraftEquation(owner, {
+  expect((await createCalculatedField(technicalSession(owner), { datasetKey: "studio_probe", key: "probe_left", label: "Left", dataType: "decimal", description: "" })).ok).toBe(true);
+  expect((await createCalculatedField(technicalSession(owner), { datasetKey: "studio_probe", key: "probe_right", label: "Right", dataType: "decimal", description: "" })).ok).toBe(true);
+  const left = await createDraftEquation(technicalSession(owner), {
     datasetKey: "studio_probe",
     key: "EQ-PROBE-LEFT",
     name: "Left",
@@ -310,7 +311,7 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
     expression: "if probe_right is blank then blank else probe_right",
     outputFieldKey: "probe_left",
   });
-  const right = await createDraftEquation(owner, {
+  const right = await createDraftEquation(technicalSession(owner), {
     datasetKey: "studio_probe",
     key: "EQ-PROBE-RIGHT",
     name: "Right",
@@ -321,7 +322,7 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
   expect(left.ok).toBe(true);
   expect(right.ok).toBe(false);
 
-  const secret = await createField(owner, {
+  const secret = await createField(technicalSession(owner), {
     key: "probe_secret",
     label: "Probe secret",
     dataType: "decimal",
@@ -331,7 +332,7 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
   });
   expect(secret.ok).toBe(true);
   if (!secret.ok) return;
-  const echo = await createDraftEquation(owner, {
+  const echo = await createDraftEquation(technicalSession(owner), {
     datasetKey: "sales_invoice",
     key: "EQ-PROBE-ECHO",
     name: "Probe echo",
@@ -349,10 +350,10 @@ it("publishes a calculated column on an isolated dataset and on the invoice page
   });
   expect(echo.ok).toBe(true);
   if (!echo.ok) return;
-  await addFormulaTestCase(owner, echo.key, { description: "Copies 4", expected: "4", row: { probe_secret: "4" } });
-  expect((await approveFormula(owner, echo.key, echo.versionId, "Probe")).ok).toBe(true);
-  expect((await publishFormula(owner, echo.key, echo.versionId)).ok).toBe(true);
-  const repeat = await publishFormula(owner, echo.key, echo.versionId);
+  await addFormulaTestCase(technicalSession(owner), echo.key, { description: "Copies 4", expected: "4", row: { probe_secret: "4" } });
+  expect((await approveFormula(technicalSession(owner), echo.key, echo.versionId, "Probe")).ok).toBe(true);
+  expect((await publishFormula(technicalSession(owner), echo.key, echo.versionId)).ok).toBe(true);
+  const repeat = await publishFormula(technicalSession(owner), echo.key, echo.versionId);
   expect(repeat.ok).toBe(false);
   if (!repeat.ok) expect(repeat.error).toMatch(/approved/i);
   const [gpInvoice] = await db.select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-GP"));
@@ -378,7 +379,7 @@ it("skips invoices inside a locked date range", async () => {
   const [lockedInvoice] = await db.select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-LOCK"));
   const [openInvoice] = await db.select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-OPEN"));
   expect((await db.select().from(currentCalculations).where(eq(currentCalculations.invoiceId, lockedInvoice.id))).find((item) => item.fieldKey === "calculated_gp")?.resultNumeric).toBe("550.0000");
-  expect((await lockCalculationPeriod(owner, { datasetKey: "sales_invoice", periodStart: "2024-01-01", periodEnd: "2024-01-31", note: "Probe lock" })).ok).toBe(true);
+  expect((await lockCalculationPeriod(technicalSession(owner), { datasetKey: "sales_invoice", periodStart: "2024-01-01", periodEnd: "2024-01-31", note: "Probe lock" })).ok).toBe(true);
   await db.update(salesInvoices).set({ otherDirectExpenses: "10" }).where(eq(salesInvoices.id, lockedInvoice.id));
   await db.update(salesInvoices).set({ otherDirectExpenses: "10" }).where(eq(salesInvoices.id, openInvoice.id));
   await recalculateAll();

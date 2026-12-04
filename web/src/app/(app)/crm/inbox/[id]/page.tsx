@@ -1,15 +1,22 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { addServiceNoteAction, assignConversationAction, linkConversationCustomerAction, recordMessageAction, setConversationStatusAction } from "@/app/comm-actions";
+import { addServiceNoteAction, assignConversationAction, linkConversationCustomerAction, recordMessageAction, sendWhatsAppReplyAction, setConversationStatusAction } from "@/app/comm-actions";
 import { RecordSearch } from "@/components/record-search";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
-import { getConversation, listInbox } from "@/server/crm/inbox";
+import { connectionLabel, getConversation, listInbox } from "@/server/crm/inbox";
+import { whatsappConfigured } from "@/server/crm/whatsapp";
 import { leadChoices } from "@/server/crm/leads";
 import { ticketsForCustomer } from "@/server/crm/tickets";
 import { tasksForCustomer } from "@/server/crm/work";
 
-export default async function ConversationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; saved?: string; before?: string }> }) {
+function messageLabel(message: { direction: string; recordingState: string; externalDelivery: string }) {
+  if (message.externalDelivery) return message.direction === "in" ? "WhatsApp incoming" : `WhatsApp outgoing · ${message.externalDelivery}`;
+  const kind = message.direction === "in" ? "Recorded incoming" : message.recordingState === "draft" ? "Local draft" : "Recorded outgoing";
+  return `${kind} · ${message.recordingState} · not delivered`;
+}
+
+export default async function ConversationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; saved?: string; sent?: string; before?: string }> }) {
   const session = await getSession();
   if (!session) redirect("/login");
   const { id } = await params;
@@ -24,6 +31,7 @@ export default async function ConversationPage({ params, searchParams }: { param
   const relatedTickets = conversation.customerId ? await ticketsForCustomer(session, conversation.customerId) : [];
   const relatedTasks = conversation.customerId ? await tasksForCustomer(session, conversation.customerId) : [];
   const oldest = detail.messages[0]?.createdAt.toISOString();
+  const canReplyOnWhatsApp = detail.channelKey === "whatsapp" && whatsappConfigured() && hasGrant(session, "crm.messages", "write");
   return (
     <main className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[16rem_minmax(0,1fr)_18rem]">
       <aside className="hidden rounded-lg border border-line bg-porcelain p-3 lg:block">
@@ -38,21 +46,33 @@ export default async function ConversationPage({ params, searchParams }: { param
         <Link className="text-sm text-leaf underline decoration-gold underline-offset-4 lg:hidden" href="/crm/inbox">Back to inbox</Link>
         <p className="mt-2 text-xs uppercase tracking-[0.16em] text-ink/50">{conversation.businessNumber}</p>
         <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">{conversation.subject}</h1>
-        <p className="mt-2 text-sm text-ink/70">{detail.channelName} · {detail.connectionState === "local" ? "Recorded locally" : "Disconnected"} · {conversation.status} · {conversation.priority}</p>
+        <p className="mt-2 text-sm text-ink/70">{detail.channelName} · {connectionLabel(detail.connectionState)} · {conversation.status} · {conversation.priority}</p>
         <p className="mt-1 text-sm">{detail.customerName || "Unresolved participant"}</p>
         {query.error ? <p className="mt-4 text-sm text-red-800">{query.error}</p> : null}
         {query.saved ? <p className="mt-4 text-sm text-leaf">Saved. Nothing was delivered to an external provider.</p> : null}
+        {query.sent ? <p className="mt-4 text-sm text-leaf">Sent to WhatsApp. The delivery status updates as WhatsApp reports it.</p> : null}
         {oldest ? <Link className="mt-4 inline-block text-sm underline" href={`/crm/inbox/${id}?before=${encodeURIComponent(oldest)}`}>Load older messages</Link> : null}
         <ol className="mt-4 grid gap-3">
           {detail.messages.map((message) => (
             <li key={message.id} className={`rounded-lg border px-4 py-3 text-sm ${message.direction === "internal" ? "border-gold bg-[#F4F1E9]" : message.direction === "out" ? "border-line bg-porcelain ms-8" : "border-line bg-white me-8"}`}>
-              <p className="text-xs uppercase tracking-wide text-ink/50">{message.direction === "in" ? "Recorded incoming" : message.recordingState === "draft" ? "Local draft" : "Recorded outgoing"} · {message.recordingState} · not delivered</p>
+              <p className="text-xs uppercase tracking-wide text-ink/50">{messageLabel(message)}</p>
               <p className="mt-2 whitespace-pre-wrap">{message.body}</p>
               <p className="mt-2 text-xs text-ink/45">{message.createdAt.toISOString()}</p>
             </li>
           ))}
           {detail.messages.length === 0 ? <li className="text-sm text-ink/60">No messages are recorded.</li> : null}
         </ol>
+        {canReplyOnWhatsApp ? (
+          <form action={sendWhatsAppReplyAction} className="mt-6 grid gap-3 rounded-lg border border-leaf bg-white p-4">
+            <input type="hidden" name="conversationId" value={conversation.id} />
+            <input type="hidden" name="idempotencyKey" value={crypto.randomUUID()} />
+            <label className="grid gap-1 text-sm">Reply on WhatsApp
+              <textarea name="body" required maxLength={4096} className="min-h-24 rounded border border-line bg-white px-3 py-2" />
+            </label>
+            <p className="text-xs text-ink/60">WhatsApp accepts free-text replies only within 24 hours of the customer&apos;s last message.</p>
+            <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Send on WhatsApp</button>
+          </form>
+        ) : null}
         {hasGrant(session, "crm.messages", "write") ? (
           <form action={recordMessageAction} className="mt-6 grid gap-3 rounded-lg border border-line bg-porcelain p-4">
             <input type="hidden" name="conversationId" value={conversation.id} />
