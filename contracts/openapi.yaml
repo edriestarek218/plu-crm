@@ -1,0 +1,75 @@
+openapi: 3.1.0
+info:
+  title: PLU Business API
+  version: 0.1.0
+  description: >
+    Rust/Axum target contract for the authoritative PLU backend. The TypeScript
+    backend remains the current authority until Rust parity is verified.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      summary: Health check
+      tags: [platform]
+      responses:
+        "200":
+          description: Health status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, backend]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  backend:
+                    type: string
+                    example: rust-axum-target
+  /conversations/claim:
+    post:
+      summary: Claim an unassigned conversation
+      tags: [conversations]
+      description: >
+        Exclusive ownership mutation. Only one competing claim may succeed.
+        Requires idempotency and ownership-version conflict handling.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimConversationRequest"
+      responses:
+        "202":
+          description: Accepted placeholder during migration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimConversationResponse"
+  /events:
+    get:
+      summary: Authenticated SSE stream
+      tags: [events]
+      responses:
+        "200":
+          description: Server-Sent Events stream
+components:
+  schemas:
+    ClaimConversationRequest:
+      type: object
+      required: [conversation_id, expected_version]
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+        expected_version:
+          type: integer
+    ClaimConversationResponse:
+      type: object
+      required: [accepted, note]
+      properties:
+        accepted:
+          type: boolean
+        note:
+          type: string
