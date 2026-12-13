@@ -136,6 +136,13 @@
       "breakpoints": true
     },
     {
+      "idx": 20,
+      "version": "7",
+      "when": 1796920000000,
+      "tag": "0020_kpi_operations_roles",
+      "breakpoints": true
+    },
+    {
       "idx": 22,
       "version": "7",
       "when": 1796940000000,
