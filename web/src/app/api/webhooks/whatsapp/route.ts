@@ -23,7 +23,9 @@ export async function POST(request: Request) {
   try {
     return Response.json(await receiveWhatsAppWebhook(payload));
   } catch (error) {
-    console.error(JSON.stringify({ at: new Date().toISOString(), webhook: "whatsapp", error: String(error) }));
+    const cause = error instanceof Error && "cause" in error ? error.cause : error;
+    const database = cause && typeof cause === "object" ? cause as { code?: string; constraint_name?: string } : null;
+    console.error(JSON.stringify({ at: new Date().toISOString(), webhook: "whatsapp", code: database?.code ?? "unknown", constraint: database?.constraint_name ?? "unknown" }));
     return new Response("Webhook error", { status: 500 });
   }
 }

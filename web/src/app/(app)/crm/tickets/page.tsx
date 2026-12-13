@@ -34,7 +34,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       <form className="mt-6 grid gap-3 rounded-lg border border-line bg-porcelain p-4 sm:grid-cols-2 lg:grid-cols-4" action="/crm/tickets">
         <label className="grid gap-1 text-sm">Search<input name="q" defaultValue={filters.q ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
         <label className="grid gap-1 text-sm">View
-          <select name="view" defaultValue={filters.view ?? "all"} className="rounded border border-line bg-white px-3 py-2"><option value="all">All</option><option value="mine">Mine</option><option value="unassigned">Unassigned</option><option value="overdue">Overdue</option><option value="resolved">Resolved</option></select>
+          <select name="view" defaultValue={filters.view ?? "all"} className="rounded border border-line bg-white px-3 py-2"><option value="all">All</option><option value="open">Open</option><option value="mine">Mine</option><option value="unassigned">Unassigned</option><option value="overdue">Overdue</option><option value="resolved">Resolved</option></select>
         </label>
         <label className="grid gap-1 text-sm">Status
           <select name="status" defaultValue={filters.status ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">Any</option>{catalog.statuses.map((status) => <option key={status.key} value={status.key}>{status.name}</option>)}</select>
@@ -57,8 +57,8 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       <div className="mt-4 flex flex-wrap gap-4 text-sm">
         <Link className="text-leaf underline decoration-gold underline-offset-4" href={params.board === "1" ? "/crm/tickets" : "/crm/tickets?board=1"}>{params.board === "1" ? "Table" : "Board"}</Link>
         {hasGrant(session, "crm.tickets", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tickets/new">Create ticket</Link> : null}
-        <a className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/template?dataset=ticket">Empty template</a>
-        {hasGrant(session, "crm.tickets", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tickets/export">Export CSV</a> : null}
+        <Link className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/template?dataset=ticket">Empty template</Link>
+        {hasGrant(session, "crm.tickets", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tickets/export" download>Export CSV</a> : null}
       </div>
       {listed ? <p className="mt-4 text-sm text-ink/60">{catalog.statuses.map((status) => `${status.name} ${listed.counts.find((row) => row.status === status.key)?.n ?? 0}`).join(" · ")}</p> : null}
       {board ? (

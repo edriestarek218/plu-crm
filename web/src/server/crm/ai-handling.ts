@@ -3,6 +3,7 @@ import { hasGrant, type Session } from "../access";
 import { aiDispatchJobs, conversations, messages } from "../db/schema";
 import { currentDb, withTenant } from "../tenant";
 import { invalidatePendingAiJobs, takeOverConversation } from "./inbox";
+import { aiAutoReplyEnabled, aiCopilotEnabled, aiHandlingModesEnabled } from "./features";
 
 export type AiAdapter = {
   key: string;
@@ -23,8 +24,11 @@ export function getAiAdapter(key = "fake"): AiAdapter {
   return fakeAiAdapter;
 }
 
+const AI_DISABLED = "AI handling is disabled while extraction-only mode is on.";
+
 export async function queueAiSuggestion(session: Session, conversationId: string, adapterKey = "fake") {
   if (!hasGrant(session, "crm.conversations", "write")) return { ok: false as const, error: "Forbidden" };
+  if (!aiHandlingModesEnabled() || !aiCopilotEnabled()) return { ok: false as const, error: AI_DISABLED };
   return withTenant(session, async () => {
     const [conversation] = await currentDb().select().from(conversations).where(eq(conversations.id, conversationId)).limit(1);
     if (!conversation) return { ok: false as const, error: "Forbidden" };
@@ -58,6 +62,7 @@ export async function queueAiSuggestion(session: Session, conversationId: string
  */
 export async function dispatchPendingAiJob(session: Session, jobId: string, autoSend: boolean) {
   if (!hasGrant(session, "crm.conversations", "write")) return { ok: false as const, error: "Forbidden" };
+  if (!aiHandlingModesEnabled()) return { ok: false as const, error: AI_DISABLED };
   return withTenant(session, async () => {
     const [job] = await currentDb().select().from(aiDispatchJobs).where(eq(aiDispatchJobs.id, jobId)).limit(1);
     if (!job) return { ok: false as const, error: "Job not found." };
@@ -72,7 +77,7 @@ export async function dispatchPendingAiJob(session: Session, jobId: string, auto
       await currentDb().update(aiDispatchJobs).set({ status: "invalidated", invalidatedAt: new Date() }).where(eq(aiDispatchJobs.id, jobId));
       return { ok: false as const, error: "Human handling is active. Automatic AI dispatch stopped.", invalidated: true as const };
     }
-    if (!autoSend || conversation.handlingMode === "ai_copilot") {
+    if (!autoSend || !aiAutoReplyEnabled() || conversation.handlingMode === "ai_copilot") {
       await currentDb().update(aiDispatchJobs).set({ status: "suggested", dispatchedAt: new Date() }).where(eq(aiDispatchJobs.id, jobId));
       return { ok: true as const, sent: false as const, suggestion: job.suggestionBody };
     }

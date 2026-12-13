@@ -6,7 +6,6 @@ export const INBOX_VIEWS = [
   { key: "active", label: "Active" },
   { key: "mine", label: "Mine" },
   { key: "unassigned", label: "Unassigned" },
-  { key: "ai", label: "AI" },
   { key: "waiting", label: "Waiting" },
   { key: "unread", label: "Unread" },
   { key: "resolved", label: "Resolved" },
@@ -22,6 +21,9 @@ export const HANDLING_MODES = [
   { key: "ai_copilot", label: "AI copilot (human sends)" },
   { key: "ai_handling", label: "AI handling" },
 ] as const;
+
+/** Modes staff can select. AI modes stay readable for historical conversations only. */
+export const HUMAN_HANDLING_MODES = HANDLING_MODES.filter((mode) => mode.key === "unassigned" || mode.key === "human_handling");
 
 export function handlingLabel(mode: string) {
   return HANDLING_MODES.find((item) => item.key === mode)?.label ?? mode;
