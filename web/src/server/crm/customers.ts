@@ -18,6 +18,8 @@ import { currentDb, withTenant } from "../tenant";
 import { normalizeEmail, normalizePhone, splitTags } from "./identity";
 
 const PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = PAGE_SIZE;
+export const MAX_PAGE_SIZE = 2000;
 
 export type CustomerInput = {
   kind?: string;
@@ -121,20 +123,71 @@ export async function customerChoices(session: Session) {
   });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type CustomerListQuery = {
+  q?: string;
+  kind?: string;
+  status?: string;
+  assigned?: string;
+  department?: string;
+  archived?: string;
+  page?: number;
+  pageSize?: number;
+  kinds?: string[];
+  statuses?: string[];
+  assignedIds?: string[];
+  departments?: string[];
+  name?: string;
+  email?: string;
+  phone?: string;
+  updatedFrom?: string;
+  updatedTo?: string;
+  /** Restrict to these records (selected-row export). An empty list matches nothing. */
+  ids?: string[];
+  sort?: { id: string; desc: boolean } | null;
+};
+
+export const CUSTOMER_SORTS = ["name", "kind", "status", "email", "phone", "updated"] as const;
+
+function customerOrder(sort: CustomerListQuery["sort"]) {
+  const column = {
+    name: customers.displayName,
+    kind: customers.kind,
+    status: customers.status,
+    email: customers.email,
+    phone: customers.phone,
+    updated: customers.updatedAt,
+  }[sort?.id ?? "name"] ?? customers.displayName;
+  const direction = sort?.desc ? desc : asc;
+  return [sort?.desc ? sql`${column} desc nulls last` : sql`${column} asc nulls last`, direction(customers.id)];
+}
+
 export async function listCustomers(
   session: Session,
-  query: { q?: string; kind?: string; status?: string; assigned?: string; department?: string; archived?: string; page?: number },
+  query: CustomerListQuery,
 ) {
   if (!canReadCustomers(session)) return null;
+  const PAGE_SIZE = Math.min(Math.max(query.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
   return withTenant(session, async () => {
     const page = Math.max(1, query.page ?? 1);
     const visible = await scope(session);
     const filters = [query.archived === "yes" ? sql`${customers.archivedAt} is not null` : isNull(customers.archivedAt)];
     if (visible) filters.push(visible);
-    if (query.kind === "individual" || query.kind === "business") filters.push(eq(customers.kind, query.kind));
-    if (query.status === "active" || query.status === "inactive") filters.push(eq(customers.status, query.status));
-    if (query.assigned) filters.push(eq(customers.assignedEmployeeId, query.assigned));
-    if (query.department) filters.push(eq(customers.departmentId, query.department));
+    const kinds = [query.kind, ...(query.kinds ?? [])].filter((value): value is string => value === "individual" || value === "business");
+    if (kinds.length) filters.push(inArray(customers.kind, kinds));
+    const statuses = [query.status, ...(query.statuses ?? [])].filter((value): value is string => value === "active" || value === "inactive");
+    if (statuses.length) filters.push(inArray(customers.status, statuses));
+    const assigned = [query.assigned, ...(query.assignedIds ?? [])].filter((value): value is string => Boolean(value && UUID.test(value)));
+    if (assigned.length) filters.push(inArray(customers.assignedEmployeeId, assigned));
+    const departmentIds = [query.department, ...(query.departments ?? [])].filter((value): value is string => Boolean(value && UUID.test(value)));
+    if (departmentIds.length) filters.push(inArray(customers.departmentId, departmentIds));
+    if (query.name?.trim()) filters.push(ilike(customers.displayName, `%${query.name.trim()}%`));
+    if (query.email?.trim()) filters.push(ilike(customers.email, `%${query.email.trim()}%`));
+    if (query.phone?.trim()) filters.push(ilike(customers.phone, `%${query.phone.trim()}%`));
+    if (query.updatedFrom) filters.push(sql`${customers.updatedAt} >= ${query.updatedFrom}::date`);
+    if (query.updatedTo) filters.push(sql`${customers.updatedAt} < ${query.updatedTo}::date + 1`);
+    if (query.ids) filters.push(query.ids.length ? inArray(customers.id, query.ids.filter((id) => UUID.test(id))) : sql`false`);
     const term = query.q?.trim();
     if (term) {
       const pattern = `%${term}%`;
@@ -152,7 +205,7 @@ export async function listCustomers(
       .select()
       .from(customers)
       .where(where)
-      .orderBy(asc(customers.displayName))
+      .orderBy(...customerOrder(query.sort))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE);
     const [dataset] = await currentDb().select().from(datasets).where(eq(datasets.key, "customer")).limit(1);
