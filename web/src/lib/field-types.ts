@@ -17,7 +17,7 @@ export type FieldValueType = (typeof FIELD_VALUE_TYPES)[number];
 
 export const CONFIGURABLE_SOURCE_KINDS = ["manual", "imported", "reference"] as const;
 
-export const ROLE_CODES = ["owner", "finance", "sales", "marketing", "manager", "customer_support", "employee"] as const;
+export const ROLE_CODES = ["owner", "finance", "sales", "marketing", "manager", "customer_support", "employee", "sales_manager", "operations_manager", "operations_member"] as const;
 
 export const PROTECTED_FIELD_KEYS = ["invoice_number", "department"] as const;
 
