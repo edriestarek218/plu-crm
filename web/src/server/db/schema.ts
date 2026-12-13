@@ -102,6 +102,7 @@ export const employees = pgTable("employees", {
   displayName: text("display_name").notNull(),
   confidential: boolean("confidential").notNull().default(false),
   teamId: uuid("team_id"),
+  managerEmployeeId: uuid("manager_employee_id"),
 });
 
 const tenantColumn = () => uuid("organization_id").notNull().default(sql`app_current_org()`);
