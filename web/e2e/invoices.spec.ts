@@ -9,8 +9,11 @@ test("finance can read calculated gross profit and save a manual cost", async ({
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
-  await openWorkspace(page,"Sales invoices");
+  await openWorkspace(page,"Finance");
+  await page.getByRole("navigation",{name:"Finance"}).getByRole("link",{name:"Invoice ledger"}).click();
   await expect(page.getByRole("heading", { name: "Sales invoices" })).toBeVisible();
   await expect(page.getByText("5783.092")).toBeVisible();
   const row = page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" });
@@ -28,10 +31,11 @@ test("duplicate filter keeps both rows and events is separate", async ({ page })
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
   await page.goto("/finance/invoices");
-  await page.getByLabel("Status").selectOption("DUPLICATE INVOICE");
-  await page.getByRole("button", { name: "Apply" }).click();
+  await page.getByLabel("Status filter").selectOption("DUPLICATE INVOICE");
   await expect(page).toHaveURL(/status=DUPLICATE(?:\+|%20)INVOICE/);
   await expect(page.locator("tbody tr")).toHaveCount(2);
   await expect(page.locator("tbody").getByText("DUPLICATE INVOICE")).toHaveCount(2);
@@ -46,8 +50,10 @@ test("sales cannot see invoice amounts", async ({ page }) => {
   await page.getByLabel("Email").fill("sales@plu.local");
   await page.getByLabel("Password").fill("sales-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Sales" })).toBeVisible();
-  await expect(page.getByText("Invoice metrics are unavailable")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Finance" })).toHaveCount(0);
   await page.goto("/finance/invoices");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
   await expect(page.getByText("7676.8")).toHaveCount(0);
@@ -78,14 +84,16 @@ test("synthetic ledger screenshots", async ({ page }) => {
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "dashboard-finance.png"), fullPage: true });
-  await openWorkspace(page,"Sales invoices");
+  await openWorkspace(page,"Finance");
+  await page.getByRole("navigation",{name:"Finance"}).getByRole("link",{name:"Invoice ledger"}).click();
   await expect(page.getByRole("heading", { name: "Sales invoices" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "finance-invoices.png"), fullPage: true });
 
-  await page.getByLabel("Status").selectOption("DUPLICATE INVOICE");
-  await page.getByRole("button", { name: "Apply" }).click();
+  await page.getByLabel("Status filter").selectOption("DUPLICATE INVOICE");
   await expect(page.locator("tbody tr")).toHaveCount(2);
   await page.screenshot({ path: path.join(shots, "finance-invoices-duplicates.png"), fullPage: true });
 
@@ -93,11 +101,15 @@ test("synthetic ledger screenshots", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.screenshot({ path: path.join(shots, "finance-invoices-rtl.png"), fullPage: true });
   await page.getByRole("button", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await page.waitForLoadState("networkidle");
 
   await signOut(page);
   await page.getByLabel("Email").fill("sales@plu.local");
   await page.getByLabel("Password").fill("sales-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Sales" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "dashboard-sales.png"), fullPage: true });
   await page.goto("/finance/invoices");
@@ -108,6 +120,8 @@ test("synthetic ledger screenshots", async ({ page }) => {
   await page.getByLabel("Email").fill("owner@plu.local");
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "dashboard-owner.png"), fullPage: true });
   await switchUser(page,"studio");
@@ -164,6 +178,8 @@ test("import preview rejects a text amount and does not commit it", async ({ pag
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
   await page.goto("/finance/invoices");
   await page.getByLabel("Workbook").setInputFiles(file);
@@ -187,6 +203,8 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await page.getByLabel("Email").fill("owner@plu.local");
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
   await switchUser(page,"studio");
   await page.goto("/studio/columns");
@@ -242,6 +260,8 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
   await page.goto("/finance/invoices");
   const financeRow = page.locator("tr", { hasText: "#INV-SAMPLE-100" }).filter({ hasText: "Flowers" });
@@ -253,6 +273,8 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await page.getByLabel("Email").fill("owner@plu.local");
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
   await switchUser(page,"studio");
   await page.goto("/studio/columns?dataset=sales_invoice");
@@ -290,6 +312,8 @@ test("owner adds a column, edits it on the invoice page, and a finance user cann
   await page.getByLabel("Email").fill("sales@plu.local");
   await page.getByLabel("Password").fill("sales-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Sales" })).toBeVisible();
   await page.goto("/finance/invoices");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
@@ -309,6 +333,8 @@ test("owner publishes a calculated column and the invoice page shows it", async 
   await page.getByLabel("Email").fill("owner@plu.local");
   await page.getByLabel("Password").fill("owner-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Owner" })).toBeVisible();
 
   await switchUser(page,"studio");
@@ -374,6 +400,8 @@ test("owner publishes a calculated column and the invoice page shows it", async 
   await page.getByLabel("Email").fill("finance@plu.local");
   await page.getByLabel("Password").fill("finance-plu-dev");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Finance" })).toBeVisible();
   
   await page.goto("/studio/equations");

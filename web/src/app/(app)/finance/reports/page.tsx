@@ -22,8 +22,10 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
   return (
     <main className="mx-auto max-w-5xl">
       <FinanceNav current="/finance/reports" />
-      <h1 className="font-[family-name:var(--font-display)] text-4xl text-leaf">Financial reports</h1>
-      <p className="mt-3 max-w-3xl text-sm leading-6 text-ink/75">Event metrics use detected, resolved, and approval timestamps. The invoice status counts below are the current calculation, including duplicate invoices as separate records, and they do not change with the period. Incomplete gross profit is excluded from any approved total because approval is a separate event. Duplicate invoice references are not treated as authoritative revenue.</p>
+      <h1 className="font-[family-name:var(--font-display)] text-4xl text-leaf">Trends</h1>
+      <p className="mt-3 max-w-3xl text-sm leading-6 text-ink/75">
+        Different from Finance Home: Home shows live totals right now. Trends compare exception and approval activity across a chosen period. Invoice status chips below are still a current snapshot and do not move with the period selector.
+      </p>
       <form className="mt-4" action="/finance/reports">
         <label className="grid w-fit gap-1 text-sm">Period
           <select name="range" defaultValue={rangeKey} className="rounded border border-line bg-white px-3 py-2">

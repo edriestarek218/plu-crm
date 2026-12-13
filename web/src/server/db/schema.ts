@@ -406,6 +406,16 @@ export const salesInvoices = pgTable("sales_invoices", {
   reviewState: text("review_state").notNull().default("awaiting_finance_review"),
   periodAssignment: text("period_assignment").notNull().default("pending_approval"),
   reportingPeriod: text("reporting_period"),
+  /** Duplicate resolution: active (default), valid, superseded or void. Void and superseded copies never enter verified totals. */
+  disposition: text("disposition").notNull().default("active"),
+  dispositionReason: text("disposition_reason").notNull().default(""),
+  dispositionEvidence: text("disposition_evidence").notNull().default(""),
+  dispositionBy: uuid("disposition_by").references(() => users.id),
+  dispositionAt: timestamp("disposition_at", { withTimezone: true }),
+  supersededByInvoiceId: uuid("superseded_by_invoice_id"),
+  /** Hash of the imported source columns; import matching uses it instead of the sheet row. */
+  sourceFingerprint: text("source_fingerprint"),
+  sourceImportedAt: timestamp("source_imported_at", { withTimezone: true }),
   recordVersion: integer("record_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1529,6 +1539,42 @@ export const salesTargets = pgTable(
     uniqueIndex("sales_targets_version").on(table.organizationId, table.scope, table.department, table.periodLabel, table.targetType, table.version, table.employeeId),
   ],
 );
+
+
+/** One row per (department, invoice number) that has ever had more than one imported copy. */
+export const invoiceDuplicateGroups = pgTable(
+  "invoice_duplicate_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    department: text("department").notNull(),
+    invoiceNumber: text("invoice_number").notNull(),
+    status: text("status").notNull().default("unresolved"),
+    memberCount: integer("member_count").notNull().default(0),
+    effectiveCount: integer("effective_count").notNull().default(0),
+    note: text("note").notNull().default(""),
+    resolvedBy: uuid("resolved_by").references(() => users.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    recordVersion: integer("record_version").notNull().default(1),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("invoice_duplicate_groups_key").on(table.organizationId, table.department, table.invoiceNumber)],
+);
+
+export const invoiceDuplicateEvents = pgTable("invoice_duplicate_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  groupId: uuid("group_id").notNull().references(() => invoiceDuplicateGroups.id, { onDelete: "cascade" }),
+  invoiceId: uuid("invoice_id").references(() => salesInvoices.id),
+  actorId: uuid("actor_id").references(() => users.id),
+  action: text("action").notNull(),
+  reason: text("reason").notNull().default(""),
+  evidence: text("evidence").notNull().default(""),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const integrationOutbox = pgTable(
   "integration_outbox",
