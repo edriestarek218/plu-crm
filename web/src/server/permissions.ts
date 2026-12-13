@@ -12,6 +12,57 @@ export const ROLE_CODES = [
   "platform_administrator",
 ] as const;
 
+export const ROLE_LABELS: Record<string, string> = {
+  owner: "Owner",
+  finance: "Finance",
+  sales: "Sales member",
+  marketing: "Marketing",
+  manager: "Department manager",
+  customer_support: "Customer support",
+  employee: "Employee",
+  sales_manager: "Sales manager / team leader",
+  operations_manager: "Operations manager",
+  operations_member: "Operations member",
+  platform_administrator: "Platform administrator",
+  scortech_technical: "ScorTech technical administration",
+};
+
+/** Owner holds department scope as well as tenant scope so it can delegate department-scoped roles. */
+const OWNER_EXTRA: Array<[string, string]> = [
+  ["crm.customers", "department"],
+  ["crm.leads", "department"],
+  ["crm.conversations", "department"],
+  ["crm.tickets", "department"],
+  ["sales.targets", "approve"],
+  ["performance.kpis", "read"],
+  ["performance.kpis", "write"],
+  ["performance.kpis", "approve"],
+  ["performance.scorecards", "read"],
+  ["performance.scorecards", "write"],
+  ["performance.scorecards", "department"],
+  ["performance.scorecards", "tenant"],
+  ["operations.workspace", "read"],
+  ["operations.incidents", "read"],
+  ["operations.incidents", "write"],
+  ["operations.incidents", "verify"],
+  ["operations.incidents", "tenant"],
+  ["operations.date_changes", "read"],
+  ["operations.date_changes", "write"],
+  ["operations.date_changes", "approve"],
+  ["operations.date_changes", "tenant"],
+  ["marketing.campaigns", "read"],
+  ["marketing.campaigns", "write"],
+  ["marketing.spend", "read"],
+  ["marketing.spend", "write"],
+  ["marketing.spend", "verify"],
+  ["marketing.attribution", "write"],
+  ["partners.cases", "read"],
+  ["partners.cases", "write"],
+  ["partners.coordination", "confirm"],
+  ["partners.finance", "confirm"],
+  ["partners.warehouse", "confirm"],
+];
+
 export type RoleCode = (typeof ROLE_CODES)[number];
 
 /** Tenant grants. owner.payroll is intentionally absent. */
@@ -88,6 +139,7 @@ export const TENANT_GRANTS: Record<Exclude<RoleCode, "platform_administrator">, 
     ["crm.tickets", "export"],
     ["crm.tickets", "tenant"],
     ["crm.notifications", "read"],
+    ...OWNER_EXTRA,
   ],
   finance: [
     ["dashboard", "read"],
