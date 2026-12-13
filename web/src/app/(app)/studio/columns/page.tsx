@@ -8,7 +8,7 @@ import { RESERVED_FIELD_KEYS } from "@/lib/import-headers";
 import { presentOperationalColumns, type CatalogField } from "@/lib/invoice-columns";
 import { displayFieldText } from "@/lib/field-display";
 import { formatDecimal } from "@/lib/format";
-import { getSession, canManageStudio } from "@/server/auth";
+import { getSession, canManageStudio, canSeeFinance } from "@/server/auth";
 import { columnConfiguration, fieldUsage } from "@/server/columns";
 import { currentDb, withTenant } from "@/server/tenant";
 import { fieldValues } from "@/server/db/schema";
@@ -55,7 +55,7 @@ export default async function ColumnsPage({
   const selected = fieldRows.find((field) => field.id === params.field) ?? visible[0] ?? null;
   const usage = selected ? await withTenant(session, () => fieldUsage(selected.key)) : null;
   const grants = config.permissions.filter((item) => item.fieldId === selected?.id);
-  const ledger = dataset?.key === "sales_invoice" ? await listInvoices(session, { page: 1 }) : null;
+  const ledger = dataset?.key === "sales_invoice" && canSeeFinance(session) ? await listInvoices(session, { page: 1 }) : null;
   const previewRows = (ledger?.rows ?? []).slice(0, 5);
   const catalog: CatalogField[] = fieldRows.map((field) => ({
     ...field,
