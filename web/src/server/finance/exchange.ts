@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Session } from "../access";
 import { chocolateSalesLines, expectedInvoices, salesInvoices } from "../db/schema";
+import { chocolateBoxesTraysRevenue, chocolateLineTotal } from "../payroll/engine";
 import type { SourceCell } from "../exchange/parse";
 import { currentDb } from "../tenant";
 
@@ -84,15 +85,20 @@ async function writeChocolate(values: Record<string, string | null>, action: str
   const invoiceNumber = values.invoice_number ?? "";
   const externalLineKey = values.external_line_key ?? "";
   const [header] = await currentDb().select({ id: salesInvoices.id }).from(salesInvoices).where(and(eq(salesInvoices.department, department), eq(salesInvoices.invoiceNumber, invoiceNumber))).limit(1);
+  const quantity = values.quantity ?? null;
+  const netSales = values.net_sales ?? null;
+  const productName = values.product_name ?? "";
   const stored = {
     department,
     invoiceNumber,
     salesInvoiceId: header?.id ?? null,
     leadReference: values.lead_id ?? null,
-    productName: values.product_name ?? "",
-    quantity: values.quantity ?? null,
-    netSales: values.net_sales ?? null,
+    productName,
+    quantity,
+    netSales,
     salesperson: values.salesperson ?? "",
+    lineTotal: chocolateLineTotal(quantity, netSales),
+    boxesTraysRevenue: chocolateBoxesTraysRevenue(productName, quantity, netSales),
     externalLineKey,
     sourceSheet: "Ososs Chocolate Import — LIVE",
     updatedAt: new Date(),
