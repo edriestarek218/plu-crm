@@ -1,0 +1,914 @@
+[
+  {
+    "area": "navigation",
+    "check": "owner: rail renders grouped links",
+    "pass": true,
+    "detail": "34 links"
+  },
+  {
+    "area": "navigation",
+    "check": "owner: every visible link is accessible",
+    "pass": true,
+    "detail": "34 checked"
+  },
+  {
+    "area": "shell",
+    "check": "owner: breadcrumb and single page title on /owner/month-end",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Owner\",\"Month-end\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "owner: no unlabeled controls on /owner/month-end",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "owner: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "finance: rail renders grouped links",
+    "pass": true,
+    "detail": "10 links"
+  },
+  {
+    "area": "navigation",
+    "check": "finance: every visible link is accessible",
+    "pass": true,
+    "detail": "10 checked"
+  },
+  {
+    "area": "route access",
+    "check": "finance: /crm/customers redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "finance: /crm/customers not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "route access",
+    "check": "finance: /owner/month-end redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "finance: /owner/month-end not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "shell",
+    "check": "finance: breadcrumb and single page title on /admin/operations",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Background jobs\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "finance: no unlabeled controls on /admin/operations",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "finance: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "sales: rail renders grouped links",
+    "pass": true,
+    "detail": "17 links"
+  },
+  {
+    "area": "navigation",
+    "check": "sales: every visible link is accessible",
+    "pass": true,
+    "detail": "17 checked"
+  },
+  {
+    "area": "route access",
+    "check": "sales: /owner/month-end redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "sales: /owner/month-end not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "route access",
+    "check": "sales: /finance redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "sales: /finance not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "route access",
+    "check": "sales: /admin/access redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "sales: /admin/access not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "shell",
+    "check": "sales: breadcrumb and single page title on /crm/my-work",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"My Work\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "sales: no unlabeled controls on /crm/my-work",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "sales: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "salesmanager: rail renders grouped links",
+    "pass": true,
+    "detail": "21 links"
+  },
+  {
+    "area": "navigation",
+    "check": "salesmanager: every visible link is accessible",
+    "pass": true,
+    "detail": "21 checked"
+  },
+  {
+    "area": "shell",
+    "check": "salesmanager: breadcrumb and single page title on /crm/leads",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Sales\",\"Leads\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "salesmanager: no unlabeled controls on /crm/leads",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "salesmanager: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "support: rail renders grouped links",
+    "pass": true,
+    "detail": "14 links"
+  },
+  {
+    "area": "navigation",
+    "check": "support: every visible link is accessible",
+    "pass": true,
+    "detail": "14 checked"
+  },
+  {
+    "area": "route access",
+    "check": "support: /owner/month-end redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "support: /owner/month-end not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "route access",
+    "check": "support: /finance/invoices redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "support: /finance/invoices not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "shell",
+    "check": "support: breadcrumb and single page title on /crm/inbox",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Service\",\"Inbox\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "support: no unlabeled controls on /crm/inbox",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "support: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "marketing: rail renders grouped links",
+    "pass": true,
+    "detail": "5 links"
+  },
+  {
+    "area": "navigation",
+    "check": "marketing: every visible link is accessible",
+    "pass": true,
+    "detail": "5 checked"
+  },
+  {
+    "area": "shell",
+    "check": "marketing: breadcrumb and single page title on /crm/leads",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Leads\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "marketing: no unlabeled controls on /crm/leads",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "marketing: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "manager: rail renders grouped links",
+    "pass": true,
+    "detail": "20 links"
+  },
+  {
+    "area": "navigation",
+    "check": "manager: every visible link is accessible",
+    "pass": true,
+    "detail": "20 checked"
+  },
+  {
+    "area": "shell",
+    "check": "manager: breadcrumb and single page title on /crm/leads",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Sales\",\"Leads\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "manager: no unlabeled controls on /crm/leads",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "manager: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "opsmanager: rail renders grouped links",
+    "pass": true,
+    "detail": "18 links"
+  },
+  {
+    "area": "navigation",
+    "check": "opsmanager: every visible link is accessible",
+    "pass": true,
+    "detail": "18 checked"
+  },
+  {
+    "area": "shell",
+    "check": "opsmanager: breadcrumb and single page title on /crm/customers",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Customers\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "opsmanager: no unlabeled controls on /crm/customers",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "opsmanager: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "employee: rail renders grouped links",
+    "pass": true,
+    "detail": "11 links"
+  },
+  {
+    "area": "navigation",
+    "check": "employee: every visible link is accessible",
+    "pass": true,
+    "detail": "11 checked"
+  },
+  {
+    "area": "route access",
+    "check": "employee: /finance redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "employee: /finance not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "route access",
+    "check": "employee: /owner/month-end redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "employee: /owner/month-end not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "route access",
+    "check": "employee: /crm/customers/export returns 403",
+    "pass": true,
+    "detail": "403"
+  },
+  {
+    "area": "shell",
+    "check": "employee: breadcrumb and single page title on /crm/my-work",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"My Work\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "employee: no unlabeled controls on /crm/my-work",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "employee: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "tech: rail renders grouped links",
+    "pass": true,
+    "detail": "5 links"
+  },
+  {
+    "area": "navigation",
+    "check": "tech: every visible link is accessible",
+    "pass": true,
+    "detail": "5 checked"
+  },
+  {
+    "area": "route access",
+    "check": "tech: /crm/customers redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "tech: /crm/customers not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "route access",
+    "check": "tech: /owner redirects to /denied",
+    "pass": true,
+    "detail": "/denied"
+  },
+  {
+    "area": "navigation",
+    "check": "tech: /owner not in rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "shell",
+    "check": "tech: breadcrumb and single page title on /studio/columns",
+    "pass": true,
+    "detail": "{\"crumbs\":[\"PLU Development\",\"Studio\",\"Columns\"],\"h1s\":1}"
+  },
+  {
+    "area": "accessibility",
+    "check": "tech: no unlabeled controls on /studio/columns",
+    "pass": false,
+    "detail": "<input type=\"checkbox\" name=\"read_owner\" checked=\"\"> | <input type=\"checkbox\" name=\"write_owner\"> | <input type=\"checkbox\" name=\"read_finance\" checked=\"\">"
+  },
+  {
+    "area": "console",
+    "check": "tech: no client errors during navigation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "navigation",
+    "check": "different roles see different navigation",
+    "pass": true,
+    "detail": "10 distinct sets"
+  },
+  {
+    "area": "workspace",
+    "check": "two-role user sees a workspace switcher",
+    "pass": true,
+    "detail": "All workspaces, Department manager, Customer support"
+  },
+  {
+    "area": "workspace",
+    "check": "focusing Customer support narrows the rail to a subset",
+    "pass": true,
+    "detail": "20 -> 7"
+  },
+  {
+    "area": "workspace",
+    "check": "focus does not remove access (/crm/leads still opens)",
+    "pass": true,
+    "detail": "/crm/leads"
+  },
+  {
+    "area": "workspace",
+    "check": "focus does not grant access (/owner/month-end still denied)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "workspace",
+    "check": "All workspaces restores the full rail",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "workspace",
+    "check": "single-role employee has no switcher",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "workspace",
+    "check": "forged workspace cookie grants nothing",
+    "pass": true,
+    "detail": "11 vs 11"
+  },
+  {
+    "area": "search",
+    "check": "owner finds an unassigned customer record",
+    "pass": true,
+    "detail": "Verify Customer 01customer · verify1@example.test · +97150000001"
+  },
+  {
+    "area": "search",
+    "check": "Ctrl+K opens the search dialog",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "search",
+    "check": "keyboard selection opens the record",
+    "pass": true,
+    "detail": "/crm/customers/e8ea5cf9-d4a0-4762-9dcf-f4dc92d8c65b"
+  },
+  {
+    "area": "search",
+    "check": "sales finds a customer assigned to them",
+    "pass": true,
+    "detail": "Verify Customer 02customer · verify2@example.test · +97150000002"
+  },
+  {
+    "area": "search",
+    "check": "sales does not see an unassigned customer",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "search",
+    "check": "finance (no CRM grants) gets no CRM records",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "notifications",
+    "check": "bell opens a popover with recent items",
+    "pass": true,
+    "detail": "Notifications, 2 unread; 2 items"
+  },
+  {
+    "area": "notifications",
+    "check": "Escape closes the popover and returns focus",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "customers",
+    "check": "count shows every accessible customer, not only one page",
+    "pass": true,
+    "detail": "62 records (db 62)"
+  },
+  {
+    "area": "customers",
+    "check": "single filter UI: no legacy filter form",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "customers",
+    "check": "single Export control",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "accessibility",
+    "check": "every icon button has aria-label and tooltip (customers)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "customers",
+    "check": "search is applied on the server (URL q=)",
+    "pass": true,
+    "detail": "60 of matching records"
+  },
+  {
+    "area": "customers",
+    "check": "Kind filter applies across the dataset",
+    "pass": true,
+    "detail": "20 of matching records; db 20"
+  },
+  {
+    "area": "customers",
+    "check": "filter chip appears",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "customers",
+    "check": "descending sort is server-side across pages",
+    "pass": true,
+    "detail": "Verify Customer 60 vs db Verify Customer 60"
+  },
+  {
+    "area": "customers",
+    "check": "page 2 comes from the server in sort order",
+    "pass": true,
+    "detail": "10 rows"
+  },
+  {
+    "area": "columns",
+    "check": "hiding Phone removes the column",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "columns",
+    "check": "pinning Email makes it sticky",
+    "pass": true,
+    "detail": "sticky"
+  },
+  {
+    "area": "columns",
+    "check": "selection checkbox stays first, pinned column follows",
+    "pass": true,
+    "detail": "__select,email,name,kind,status,__actions"
+  },
+  {
+    "area": "saved views",
+    "check": "Save view persists to the database",
+    "pass": true,
+    "detail": "rows 1"
+  },
+  {
+    "area": "saved views",
+    "check": "default view after reload shows all columns and no filter",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "saved views",
+    "check": "applying the view restores filter, sort and hidden column",
+    "pass": true,
+    "detail": "/crm/customers?q=Verify&f.kind=business&sort=-name&size=10"
+  },
+  {
+    "area": "export",
+    "check": "filtered CSV contains exactly the filtered records",
+    "pass": true,
+    "detail": "{\"file\":\"customers-filtered.csv\",\"rows\":20,\"header\":[\"Email\",\"Display name\",\"Kind\",\"Status\"],\"url\":\"/crm/customers/export?q=Verify&f.kind=business&sort=-name&format=csv&scope=filtered&columns=email%2Cname%2Ckind%2Cstatus\"}"
+  },
+  {
+    "area": "export",
+    "check": "visible-columns export omits hidden Phone and keeps view order",
+    "pass": true,
+    "detail": "Email,Display name,Kind,Status"
+  },
+  {
+    "area": "export",
+    "check": "CSV has a UTF-8 BOM for Excel",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "export",
+    "check": "CSV rows follow the table sort",
+    "pass": true,
+    "detail": "verify60@example.test,Verify Customer 60,business,inactive"
+  },
+  {
+    "area": "export",
+    "check": "all-records XLSX contains every accessible customer and all permitted columns",
+    "pass": true,
+    "detail": "{\"file\":\"customers.xlsx\",\"sheet\":\"Customers\",\"rows\":62,\"header\":[\"Display name\",\"Kind\",\"Status\",\"Email\",\"Phone\",\"Updated\"]}"
+  },
+  {
+    "area": "selection",
+    "check": "bulk bar shows the selection count",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "export",
+    "check": "selected export contains exactly the selected rows",
+    "pass": true,
+    "detail": "{\"file\":\"customers-selected.xlsx\",\"rows\":[\"Verify Customer 01\",\"Verify Customer 02\",\"Verify Customer 03\"]}"
+  },
+  {
+    "area": "export",
+    "check": "legacy /crm/customers/export URL still returns the original columns",
+    "pass": true,
+    "detail": "Display name,Kind,Status,Email,Phone"
+  },
+  {
+    "area": "export",
+    "check": "legacy ?format=xlsx URL still returns a workbook",
+    "pass": true,
+    "detail": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  },
+  {
+    "area": "customers",
+    "check": "legacy ?kind= link still filters the table",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "keyboard",
+    "check": "Enter on a focused row opens the detail drawer",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "import",
+    "check": "owner sees Import and template entries",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "saved views",
+    "check": "cancelling the delete confirmation keeps the view",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "saved views",
+    "check": "confirming the delete removes it",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "no client errors on customers",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "permissions",
+    "check": "sales sees only assigned customers",
+    "pass": true,
+    "detail": "30 records; db 30"
+  },
+  {
+    "area": "permissions",
+    "check": "sales without export grant sees no Export control",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "permissions",
+    "check": "sales without import:commit sees Template only",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "permissions",
+    "check": "direct export URL is forbidden for sales",
+    "pass": true,
+    "detail": "403"
+  },
+  {
+    "area": "saved views",
+    "check": "legacy lead view row is preserved unchanged",
+    "pass": true,
+    "detail": "Mine|{\"q\": \"\", \"view\": \"\", \"status\": \"\", \"priority\": \"\"}|[\"business_number\", \"title\", \"customer\", \"stage\", \"status\", \"source\", \"priority\", \"estimated_value\"]"
+  },
+  {
+    "area": "saved views",
+    "check": "legacy view is listed as read-only",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "leads",
+    "check": "count covers every lead",
+    "pass": true,
+    "detail": "db 80"
+  },
+  {
+    "area": "leads",
+    "check": "number range filter runs on the server",
+    "pass": true,
+    "detail": "17 of matching records; db 17"
+  },
+  {
+    "area": "leads",
+    "check": "stage filter from the toolbar panel combines with the range",
+    "pass": true,
+    "detail": "Default pipeline · New: 4 rows"
+  },
+  {
+    "area": "export",
+    "check": "lead CSV respects range and stage filters",
+    "pass": true,
+    "detail": "{\"rows\":4,\"header\":[\"Lead ID\",\"Title\",\"Customer\",\"Stage\",\"Status\",\"Source\",\"Priority\",\"Estimated value\"]}"
+  },
+  {
+    "area": "export",
+    "check": "lead values are within the filtered range",
+    "pass": true,
+    "detail": "1250,2500"
+  },
+  {
+    "area": "export",
+    "check": "legacy /crm/leads/export still works with original columns",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "no client errors on leads",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "permissions",
+    "check": "sales manager (leads:export) sees Export on leads",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "permissions",
+    "check": "sales manager (no customers:export) has no Export on customers",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "month-end",
+    "check": "single page header, no duplicate filter form",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "export",
+    "check": "month-end client CSV downloads real rows",
+    "pass": true,
+    "detail": "{\"file\":\"owner-month-end.csv\",\"rows\":26,\"header\":[\"Month\",\"Department\",\"Target\",\"Verified revenue\",\"Achievement\",\"Commissionable GP\",\"Variable pay\",\"Control status\"]}"
+  },
+  {
+    "area": "performance",
+    "check": "header with period picker; no department form",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "performance",
+    "check": "department filter in the table replaces the form",
+    "pass": true,
+    "detail": "10 rows"
+  },
+  {
+    "area": "export",
+    "check": "performance client CSV downloads the filtered rows",
+    "pass": true,
+    "detail": "{\"file\":\"scorecards-2026-12.csv\",\"rows\":10}"
+  },
+  {
+    "area": "performance",
+    "check": "legacy ?department= link still works",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "console",
+    "check": "no client errors on month-end/performance",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "inbox",
+    "check": "conversation list shows each latest message preview",
+    "pass": true,
+    "detail": "[message text redacted: matched the latest stored message body of each conversation]"
+  },
+  {
+    "area": "safety",
+    "check": "handling-mode select offers only human modes",
+    "pass": true,
+    "detail": "[{\"value\":\"unassigned\",\"text\":\"Unassigned\",\"disabled\":false},{\"value\":\"human_handling\",\"text\":\"Human handling\",\"disabled\":false}]"
+  },
+  {
+    "area": "safety",
+    "check": "no AI view in the inbox filters",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "mobile",
+    "check": "/crm/customers: no page-level horizontal overflow at 390px",
+    "pass": true,
+    "detail": "0px"
+  },
+  {
+    "area": "mobile",
+    "check": "/crm/leads: no page-level horizontal overflow at 390px",
+    "pass": true,
+    "detail": "0px"
+  },
+  {
+    "area": "mobile",
+    "check": "/owner/month-end: no page-level horizontal overflow at 390px",
+    "pass": true,
+    "detail": "0px"
+  },
+  {
+    "area": "mobile",
+    "check": "/performance: no page-level horizontal overflow at 390px",
+    "pass": true,
+    "detail": "0px"
+  },
+  {
+    "area": "mobile",
+    "check": "/crm/inbox: no page-level horizontal overflow at 390px",
+    "pass": true,
+    "detail": "0px"
+  },
+  {
+    "area": "mobile",
+    "check": "export popover fits within the 390px viewport",
+    "pass": true,
+    "detail": "{\"x\":7.953125,\"y\":411.359375,\"width\":288.046875,\"height\":380.5}"
+  },
+  {
+    "area": "rtl",
+    "check": "language toggle switches the document to RTL",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "area": "rtl",
+    "check": "end-aligned popover opens toward the inline end in RTL",
+    "pass": true,
+    "detail": "{\"box\":{\"x\":145.640625,\"y\":268.0953063964844,\"width\":288.046875,\"height\":380.5000305175781},\"trigger\":{\"x\":145.640625,\"y\":222.3125,\"width\":88.40625,\"height\":35.5}}"
+  }
+]

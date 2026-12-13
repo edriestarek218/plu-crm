@@ -1,0 +1,586 @@
+[
+  {
+    "role": "owner",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Owner",
+    "file": "owner-home.png"
+  },
+  {
+    "role": "owner",
+    "route": "/owner",
+    "status": 200,
+    "finalUrl": "/owner",
+    "h1": "Executive overview",
+    "file": "owner-owner.png"
+  },
+  {
+    "role": "owner",
+    "route": "/owner/month-end",
+    "status": 200,
+    "finalUrl": "/owner/month-end",
+    "h1": "Month-end",
+    "file": "owner-owner-month-end.png"
+  },
+  {
+    "role": "owner",
+    "route": "/owner/payroll",
+    "status": 200,
+    "finalUrl": "/owner/payroll",
+    "h1": "Payroll",
+    "file": "owner-owner-payroll.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance",
+    "status": 200,
+    "finalUrl": "/finance",
+    "h1": "Finance",
+    "file": "owner-finance.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance/invoices",
+    "status": 200,
+    "finalUrl": "/finance/invoices",
+    "h1": "Sales invoices",
+    "file": "owner-finance-invoices.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance/exceptions",
+    "status": 200,
+    "finalUrl": "/finance/exceptions",
+    "h1": "Review queue · Exceptions",
+    "file": "owner-finance-exceptions.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance/missing-invoices",
+    "status": 200,
+    "finalUrl": "/finance/missing-invoices",
+    "h1": "Missing invoice control",
+    "file": "owner-finance-missing-invoices.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance/reconciliation",
+    "status": 200,
+    "finalUrl": "/finance/reconciliation",
+    "h1": "Reconciliation",
+    "file": "owner-finance-reconciliation.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance/signoff",
+    "status": 200,
+    "finalUrl": "/finance/signoff",
+    "h1": "Finance signoff",
+    "file": "owner-finance-signoff.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance/chocolate",
+    "status": 200,
+    "finalUrl": "/finance/chocolate",
+    "h1": "Chocolate product lines",
+    "file": "owner-finance-chocolate.png"
+  },
+  {
+    "role": "owner",
+    "route": "/finance/reports",
+    "status": 200,
+    "finalUrl": "/finance/reports",
+    "h1": "Trends",
+    "file": "owner-finance-reports.png"
+  },
+  {
+    "role": "owner",
+    "route": "/exchange",
+    "status": 200,
+    "finalUrl": "/exchange",
+    "h1": "Import and export",
+    "file": "owner-exchange.png"
+  },
+  {
+    "role": "owner",
+    "route": "/exchange/import",
+    "status": 200,
+    "finalUrl": "/exchange/import",
+    "h1": "Import center",
+    "file": "owner-exchange-import.png"
+  },
+  {
+    "role": "owner",
+    "route": "/exchange/export",
+    "status": 200,
+    "finalUrl": "/exchange/export",
+    "h1": "Export center",
+    "file": "owner-exchange-export.png"
+  },
+  {
+    "role": "owner",
+    "route": "/exchange/profiles",
+    "status": 200,
+    "finalUrl": "/exchange/profiles",
+    "h1": "Mapping profiles",
+    "file": "owner-exchange-profiles.png"
+  },
+  {
+    "role": "owner",
+    "route": "/exchange/history",
+    "status": 200,
+    "finalUrl": "/exchange/history",
+    "h1": "Import history",
+    "file": "owner-exchange-history.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/customers",
+    "status": 200,
+    "finalUrl": "/crm/customers",
+    "h1": "Customers",
+    "file": "owner-crm-customers.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/contacts",
+    "status": 200,
+    "finalUrl": "/crm/contacts",
+    "h1": "Contacts",
+    "file": "owner-crm-contacts.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/leads",
+    "status": 200,
+    "finalUrl": "/crm/leads",
+    "h1": "Leads",
+    "file": "owner-crm-leads.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/pipeline",
+    "status": 200,
+    "finalUrl": "/crm/pipeline",
+    "h1": "Default pipeline",
+    "file": "owner-crm-pipeline.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/tasks",
+    "status": 200,
+    "finalUrl": "/crm/tasks",
+    "h1": "Tasks",
+    "file": "owner-crm-tasks.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/follow-ups",
+    "status": 200,
+    "finalUrl": "/crm/follow-ups",
+    "h1": "Follow-ups",
+    "file": "owner-crm-follow-ups.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/inbox",
+    "status": 200,
+    "finalUrl": "/crm/inbox",
+    "h1": "Unified inbox",
+    "file": "owner-crm-inbox.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/tickets",
+    "status": 200,
+    "finalUrl": "/crm/tickets",
+    "h1": "Tickets",
+    "file": "owner-crm-tickets.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/channels",
+    "status": 200,
+    "finalUrl": "/crm/channels",
+    "h1": "Channels",
+    "file": "owner-crm-channels.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/notifications",
+    "status": 200,
+    "finalUrl": "/crm/notifications",
+    "h1": "Notifications",
+    "file": "owner-crm-notifications.png"
+  },
+  {
+    "role": "owner",
+    "route": "/crm/my-work",
+    "status": 200,
+    "finalUrl": "/crm/my-work",
+    "h1": "My Work",
+    "file": "owner-crm-my-work.png"
+  },
+  {
+    "role": "owner",
+    "route": "/analytics",
+    "status": 200,
+    "finalUrl": "/analytics",
+    "h1": "Activity",
+    "file": "owner-analytics.png"
+  },
+  {
+    "role": "owner",
+    "route": "/admin/access",
+    "status": 200,
+    "finalUrl": "/admin/access",
+    "h1": "Employees and access",
+    "file": "owner-admin-access.png"
+  },
+  {
+    "role": "owner",
+    "route": "/admin/supervision",
+    "status": 200,
+    "finalUrl": "/admin/supervision",
+    "h1": "Supervision",
+    "file": "owner-admin-supervision.png"
+  },
+  {
+    "role": "owner",
+    "route": "/admin/operations",
+    "status": 200,
+    "finalUrl": "/admin/operations",
+    "h1": "Operations",
+    "file": "owner-admin-operations.png"
+  },
+  {
+    "role": "owner",
+    "route": "/settings/organization",
+    "status": 200,
+    "finalUrl": "/settings/organization",
+    "h1": "Reporting timezone",
+    "file": "owner-settings-organization.png"
+  },
+  {
+    "role": "owner",
+    "route": "/sales",
+    "status": 200,
+    "finalUrl": "/sales",
+    "h1": "Sales",
+    "file": "owner-sales.png"
+  },
+  {
+    "role": "owner",
+    "route": "/sales/orders",
+    "status": 200,
+    "finalUrl": "/sales/orders",
+    "h1": "Order references",
+    "file": "owner-sales-orders.png"
+  },
+  {
+    "role": "owner",
+    "route": "/sales/evidence",
+    "status": 200,
+    "finalUrl": "/sales/evidence",
+    "h1": "Operational evidence",
+    "file": "owner-sales-evidence.png"
+  },
+  {
+    "role": "owner",
+    "route": "/sales/handover",
+    "status": 200,
+    "finalUrl": "/sales/handover",
+    "h1": "Handover",
+    "file": "owner-sales-handover.png"
+  },
+  {
+    "role": "owner",
+    "route": "/sales/targets",
+    "status": 200,
+    "finalUrl": "/sales/targets",
+    "h1": "Targets",
+    "file": "owner-sales-targets.png"
+  },
+  {
+    "role": "owner",
+    "route": "/operations",
+    "status": 200,
+    "finalUrl": "/operations",
+    "h1": "Operations control",
+    "file": "owner-operations.png"
+  },
+  {
+    "role": "owner",
+    "route": "/operations/incidents",
+    "status": 200,
+    "finalUrl": "/operations/incidents",
+    "h1": "Operational incident log",
+    "file": "owner-operations-incidents.png"
+  },
+  {
+    "role": "owner",
+    "route": "/operations/date-changes",
+    "status": 200,
+    "finalUrl": "/operations/date-changes",
+    "h1": "Event date change control",
+    "file": "owner-operations-date-changes.png"
+  },
+  {
+    "role": "owner",
+    "route": "/performance",
+    "status": 200,
+    "finalUrl": "/performance",
+    "h1": "Scorecards",
+    "file": "owner-performance.png"
+  },
+  {
+    "role": "owner",
+    "route": "/performance/kpis",
+    "status": 200,
+    "finalUrl": "/performance/kpis",
+    "h1": "KPI policies",
+    "file": "owner-performance-kpis.png"
+  },
+  {
+    "role": "owner",
+    "route": "/me",
+    "status": 200,
+    "finalUrl": "/me",
+    "h1": "My Workspace",
+    "file": "owner-me.png"
+  },
+  {
+    "role": "owner",
+    "route": "/me/performance",
+    "status": 200,
+    "finalUrl": "/me/performance",
+    "h1": "My Performance",
+    "file": "owner-me-performance.png"
+  },
+  {
+    "role": "owner",
+    "route": "/me/commission",
+    "status": 200,
+    "finalUrl": "/me/commission",
+    "h1": "My Commission",
+    "file": "owner-me-commission.png"
+  },
+  {
+    "role": "owner",
+    "route": "/me/closed-deals",
+    "status": 200,
+    "finalUrl": "/me/closed-deals",
+    "h1": "My Closed Deals",
+    "file": "owner-me-closed-deals.png"
+  },
+  {
+    "role": "owner",
+    "route": "/me/monthly-results",
+    "status": 200,
+    "finalUrl": "/me/monthly-results",
+    "h1": "My Monthly Results",
+    "file": "owner-me-monthly-results.png"
+  },
+  {
+    "role": "finance",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Finance",
+    "file": "finance-home.png"
+  },
+  {
+    "role": "finance",
+    "route": "/finance",
+    "status": 200,
+    "finalUrl": "/finance",
+    "h1": "Finance",
+    "file": "finance-finance.png"
+  },
+  {
+    "role": "finance",
+    "route": "/finance/invoices",
+    "status": 200,
+    "finalUrl": "/finance/invoices",
+    "h1": "Sales invoices",
+    "file": "finance-finance-invoices.png"
+  },
+  {
+    "role": "sales",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Sales",
+    "file": "sales-home.png"
+  },
+  {
+    "role": "sales",
+    "route": "/me",
+    "status": 200,
+    "finalUrl": "/me",
+    "h1": "My Workspace",
+    "file": "sales-me.png"
+  },
+  {
+    "role": "sales",
+    "route": "/crm/my-work",
+    "status": 200,
+    "finalUrl": "/crm/my-work",
+    "h1": "My Work",
+    "file": "sales-crm-my-work.png"
+  },
+  {
+    "role": "sales",
+    "route": "/crm/leads",
+    "status": 200,
+    "finalUrl": "/crm/leads",
+    "h1": "Leads",
+    "file": "sales-crm-leads.png"
+  },
+  {
+    "role": "salesmanager",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Sales Manager",
+    "file": "salesmanager-home.png"
+  },
+  {
+    "role": "salesmanager",
+    "route": "/sales",
+    "status": 200,
+    "finalUrl": "/sales",
+    "h1": "Sales",
+    "file": "salesmanager-sales.png"
+  },
+  {
+    "role": "salesmanager",
+    "route": "/sales/targets",
+    "status": 200,
+    "finalUrl": "/sales/targets",
+    "h1": "Targets",
+    "file": "salesmanager-sales-targets.png"
+  },
+  {
+    "role": "salesmanager",
+    "route": "/performance",
+    "status": 200,
+    "finalUrl": "/performance",
+    "h1": "Scorecards",
+    "file": "salesmanager-performance.png"
+  },
+  {
+    "role": "support",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Customer Support",
+    "file": "support-home.png"
+  },
+  {
+    "role": "support",
+    "route": "/crm/inbox",
+    "status": 200,
+    "finalUrl": "/crm/inbox",
+    "h1": "Unified inbox",
+    "file": "support-crm-inbox.png"
+  },
+  {
+    "role": "support",
+    "route": "/crm/tickets",
+    "status": 200,
+    "finalUrl": "/crm/tickets",
+    "h1": "Tickets",
+    "file": "support-crm-tickets.png"
+  },
+  {
+    "role": "opsmanager",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Operations Manager",
+    "file": "opsmanager-home.png"
+  },
+  {
+    "role": "opsmanager",
+    "route": "/operations",
+    "status": 200,
+    "finalUrl": "/operations",
+    "h1": "Operations control",
+    "file": "opsmanager-operations.png"
+  },
+  {
+    "role": "opsmanager",
+    "route": "/operations/incidents",
+    "status": 200,
+    "finalUrl": "/operations/incidents",
+    "h1": "Operational incident log",
+    "file": "opsmanager-operations-incidents.png"
+  },
+  {
+    "role": "marketing",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Marketing",
+    "file": "marketing-home.png"
+  },
+  {
+    "role": "marketing",
+    "route": "/crm/leads",
+    "status": 200,
+    "finalUrl": "/crm/leads",
+    "h1": "Leads",
+    "file": "marketing-crm-leads.png"
+  },
+  {
+    "role": "employee",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, Employee",
+    "file": "employee-home.png"
+  },
+  {
+    "role": "employee",
+    "route": "/me",
+    "status": 200,
+    "finalUrl": "/me",
+    "h1": "My Workspace",
+    "file": "employee-me.png"
+  },
+  {
+    "role": "tech",
+    "route": "/",
+    "status": 200,
+    "finalUrl": "/",
+    "h1": "Good day, ScorTech Technical",
+    "file": "tech-home.png"
+  },
+  {
+    "role": "tech",
+    "route": "/studio/equations",
+    "status": 200,
+    "finalUrl": "/studio/equations",
+    "h1": "Equation studio",
+    "file": "tech-studio-equations.png"
+  },
+  {
+    "role": "tech",
+    "route": "/studio/columns",
+    "status": 200,
+    "finalUrl": "/studio/columns",
+    "h1": "Column manager",
+    "file": "tech-studio-columns.png"
+  },
+  {
+    "role": "tech",
+    "route": "/studio/coverage",
+    "status": 200,
+    "finalUrl": "/studio/coverage",
+    "h1": "Formula coverage",
+    "file": "tech-studio-coverage.png"
+  }
+]
