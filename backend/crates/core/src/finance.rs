@@ -16,7 +16,8 @@ pub const PUBLISHED_EQUATIONS: [PublishedEquation; 3] = [
     PublishedEquation {
         key: "EQ-FIN-GP-001",
         output_field: "calculated_gp",
-        source: "Amount - material_packaging_cost - actual_delivery_expense - other_direct_expenses",
+        source:
+            "Amount - material_packaging_cost - actual_delivery_expense - other_direct_expenses",
     },
     PublishedEquation {
         key: "EQ-FIN-STATUS-001",
