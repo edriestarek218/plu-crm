@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -1066,7 +1068,61 @@ export const messages = pgTable("messages", {
   provenance: text("provenance").notNull().default(""),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+  // WhatsApp's provider timestamps have second precision. The receipt sequence breaks same-second ties.
+  receiptSequence: bigint("receipt_sequence", { mode: "number" }).default(sql`nextval('message_receipt_sequence')`),
+}, (table) => [
+  uniqueIndex("messages_id_org_conversation").on(table.id, table.organizationId, table.conversationId),
+]);
+
+export const whatsappOrderRequests = pgTable("whatsapp_order_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  conversationId: uuid("conversation_id").notNull(),
+  sourceMessageId: uuid("source_message_id").notNull(),
+  latestMessageId: uuid("latest_message_id").notNull(),
+  closedThroughMessageId: uuid("closed_through_message_id"),
+  customerId: uuid("customer_id"),
+  status: text("status", { enum: ["requested", "reviewed", "closed"] }).notNull().default("requested"),
+  department: text("department", { enum: ["Flowers", "Events", "Other"] }),
+  customerKind: text("customer_kind", { enum: ["business", "individual", "unknown"] }).notNull().default("unknown"),
+  requestedProduct: text("requested_product"),
+  quantity: text("quantity"),
+  deliveryDate: text("delivery_date"),
+  city: text("city"),
+  budget: text("budget"),
+  budgetCurrency: text("budget_currency"),
+  summary: text("summary"),
+  requirements: text("requirements"),
+  adapterKey: text("adapter_key").notNull(),
+  reviewedDepartment: text("reviewed_department", { enum: ["Flowers", "Events", "Other"] }),
+  reviewedCustomerKind: text("reviewed_customer_kind", { enum: ["business", "individual", "unknown"] }),
+  reviewedProductReference: text("reviewed_product_reference"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("whatsapp_requests_open_conversation").on(table.organizationId, table.conversationId).where(sql`${table.status} = 'requested'`),
+  uniqueIndex("whatsapp_requests_source_message").on(table.organizationId, table.sourceMessageId),
+  index("whatsapp_requests_org_updated").on(table.organizationId, table.updatedAt, table.id),
+  index("whatsapp_requests_conversation_closed").on(table.organizationId, table.conversationId, table.closedAt),
+  foreignKey({ name: "whatsapp_requests_conversation_fk", columns: [table.conversationId, table.organizationId], foreignColumns: [conversations.id, conversations.organizationId] }),
+  foreignKey({ name: "whatsapp_requests_customer_fk", columns: [table.customerId, table.organizationId], foreignColumns: [customers.id, customers.organizationId] }),
+  foreignKey({ name: "whatsapp_requests_source_fk", columns: [table.sourceMessageId, table.organizationId, table.conversationId], foreignColumns: [messages.id, messages.organizationId, messages.conversationId] }),
+  foreignKey({ name: "whatsapp_requests_latest_fk", columns: [table.latestMessageId, table.organizationId, table.conversationId], foreignColumns: [messages.id, messages.organizationId, messages.conversationId] }),
+  foreignKey({ name: "whatsapp_requests_fence_fk", columns: [table.closedThroughMessageId, table.organizationId, table.conversationId], foreignColumns: [messages.id, messages.organizationId, messages.conversationId] }),
+  check("whatsapp_requests_department_ck", sql`${table.department} in ('Flowers', 'Events', 'Other') and ${table.reviewedDepartment} in ('Flowers', 'Events', 'Other')`),
+  check("whatsapp_requests_kind_ck", sql`${table.customerKind} in ('business', 'individual', 'unknown') and ${table.reviewedCustomerKind} in ('business', 'individual', 'unknown')`),
+  check("whatsapp_requests_lifecycle_ck", sql`
+    (${table.status} = 'requested' and ${table.closedAt} is null and ${table.closedThroughMessageId} is null and ${table.reviewedBy} is null
+      and ${table.reviewedDepartment} is null and ${table.reviewedCustomerKind} is null and ${table.reviewedProductReference} is null)
+    or (${table.status} in ('reviewed', 'closed') and ${table.closedAt} is not null and ${table.closedThroughMessageId} is not null and ${table.reviewedBy} is not null
+      and ((${table.status} = 'reviewed' and ${table.reviewedDepartment} is not null and ${table.reviewedCustomerKind} is not null
+        and ${table.reviewedProductReference} is not null and btrim(${table.reviewedProductReference}) <> '')
+        or (${table.status} = 'closed' and ${table.reviewedDepartment} is null and ${table.reviewedCustomerKind} is null and ${table.reviewedProductReference} is null)))
+  `),
+]);
 
 /** Pending AI generations. Invalidated when ownershipVersion no longer matches. */
 export const aiDispatchJobs = pgTable("ai_dispatch_jobs", {

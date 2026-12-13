@@ -113,6 +113,13 @@
       "when": 1796900000000,
       "tag": "0018_ai_dispatch_jobs_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796950000000,
+      "tag": "0023_whatsapp_order_requests",
+      "breakpoints": true
     }
   ]
 }
