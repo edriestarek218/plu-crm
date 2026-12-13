@@ -1,6 +1,7 @@
 "use client";
 
 import { getCoreRowModel, useReactTable, type VisibilityState } from "@tanstack/react-table";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { saveCostsAction } from "@/app/actions";
 import { DirtyWatcher } from "@/components/dirty-watcher";
@@ -71,11 +72,12 @@ export function InvoiceGrid({ rows, presentation }: { rows: GridRow[]; presentat
 
   return (
     <div>
-      <details className="mb-3 text-sm">
-        <summary className="cursor-pointer">Choose visible columns</summary>
+      <details className="mb-3 rounded-lg border border-line bg-white p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Choose visible columns</summary>
+        <p className="mt-1 text-xs text-ink/60">Horizontal = invoice rows. Vertical = fields. Toggle what you need for review; this does not delete data.</p>
         <div className="mt-2 flex flex-wrap gap-3">
           {table.getAllLeafColumns().map((column) => (
-            <label key={column.id} className="flex items-center gap-2">
+            <label key={column.id} className="flex items-center gap-2 rounded-md bg-porcelain px-2 py-1">
               <input type="checkbox" checked={column.getIsVisible()} onChange={column.getToggleVisibilityHandler()} />
               {presentation.find((item) => item.key === column.id)?.label}
             </label>
@@ -86,6 +88,7 @@ export function InvoiceGrid({ rows, presentation }: { rows: GridRow[]; presentat
         <table className="min-w-[1400px] border-collapse text-sm">
           <thead>
             <tr>
+              <th className="sticky start-0 z-10 border-b border-line bg-porcelain px-3 py-2 text-start font-medium">Open</th>
               {shown.map((column) => (
                 <th key={column.fieldKey} className={`border-b border-line px-3 py-2 text-start font-medium ${kindClass[column.kind]}`}>
                   <span className="block text-[11px] text-ink/60">{kindLabel[column.kind]}</span>
@@ -100,6 +103,15 @@ export function InvoiceGrid({ rows, presentation }: { rows: GridRow[]; presentat
               const invoice = row.original;
               return (
                 <tr key={invoice.id} className="border-b border-line/80">
+                  <td className="sticky start-0 z-10 bg-porcelain px-2 py-1">
+                    <Link
+                      href={`/finance/invoices/${invoice.id}`}
+                      className="rounded border border-line bg-white px-2 py-1 text-xs text-leaf hover:border-leaf"
+                      title={`Open ${invoice.invoiceNumber}`}
+                    >
+                      Details
+                    </Link>
+                  </td>
                   {shown.map((column) => (
                     <td key={column.fieldKey} className={`px-2 py-1 ${kindClass[column.kind]}`}>
                       <Cell column={column} invoice={invoice} />
