@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { saveConfigurableValue } from "../columns";
 import { createCustomer, customFields, getCustomer } from "./customers";
@@ -19,6 +19,8 @@ import { currentDb, withTenant } from "../tenant";
 import { normalizeEmail, normalizePhone, splitTags } from "./identity";
 
 const PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = PAGE_SIZE;
+export const MAX_PAGE_SIZE = 2000;
 
 export type LeadInput = {
   title: string;
@@ -273,25 +275,89 @@ export async function archiveLead(session: Session, id: string) {
   });
 }
 
-export async function listLeads(session: Session, query: { q?: string; pipeline?: string; stage?: string; assigned?: string; department?: string; status?: string; archived?: string; page?: number }) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type LeadListQuery = {
+  q?: string;
+  pipeline?: string;
+  stage?: string;
+  assigned?: string;
+  department?: string;
+  status?: string;
+  archived?: string;
+  page?: number;
+  pageSize?: number;
+  pipelines?: string[];
+  stages?: string[];
+  departments?: string[];
+  statuses?: string[];
+  priorities?: string[];
+  businessNumber?: string;
+  title?: string;
+  customer?: string;
+  source?: string;
+  valueMin?: string;
+  valueMax?: string;
+  /** Restrict to these records (selected-row export). An empty list matches nothing. */
+  ids?: string[];
+  sort?: { id: string; desc: boolean } | null;
+};
+
+export const LEAD_SORTS = ["business_number", "title", "customer", "stage", "status", "source", "priority", "estimated_value", "updated"] as const;
+
+function leadOrder(sort: LeadListQuery["sort"]) {
+  if (!sort) return [desc(leads.updatedAt), desc(leads.id)];
+  const column = {
+    business_number: leads.businessNumber,
+    title: leads.title,
+    customer: customers.displayName,
+    stage: pipelineStages.sortOrder,
+    status: leads.status,
+    source: leads.source,
+    priority: sql`case ${leads.priority} when 'low' then 0 when 'normal' then 1 when 'high' then 2 else 3 end`,
+    estimated_value: leads.estimatedValue,
+    updated: leads.updatedAt,
+  }[sort.id] ?? leads.updatedAt;
+  return [sort.desc ? sql`${column} desc nulls last` : sql`${column} asc nulls last`, sort.desc ? desc(leads.id) : asc(leads.id)];
+}
+
+export async function listLeads(session: Session, query: LeadListQuery) {
   if (!canReadLeads(session)) return null;
+  const PAGE_SIZE = Math.min(Math.max(query.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
   return withTenant(session, async () => {
     const page = Math.max(1, query.page ?? 1);
     const visible = await leadScope(session);
     const filters = [query.archived === "yes" ? sql`${leads.archivedAt} is not null` : isNull(leads.archivedAt)];
     if (visible) filters.push(visible);
-    if (query.pipeline) filters.push(eq(leads.pipelineId, query.pipeline));
-    if (query.stage) filters.push(eq(leads.stageId, query.stage));
-    if (query.assigned) filters.push(eq(leads.assignedEmployeeId, query.assigned));
-    if (query.department) filters.push(eq(leads.departmentId, query.department));
-    if (query.status === "open" || query.status === "won" || query.status === "lost") filters.push(eq(leads.status, query.status));
+    const ids = (values: (string | undefined)[]) => values.filter((value): value is string => Boolean(value && UUID.test(value)));
+    const pipelineIds = ids([query.pipeline, ...(query.pipelines ?? [])]);
+    if (pipelineIds.length) filters.push(inArray(leads.pipelineId, pipelineIds));
+    const stageIds = ids([query.stage, ...(query.stages ?? [])]);
+    if (stageIds.length) filters.push(inArray(leads.stageId, stageIds));
+    const assigned = ids([query.assigned]);
+    if (assigned.length) filters.push(inArray(leads.assignedEmployeeId, assigned));
+    const departmentIds = ids([query.department, ...(query.departments ?? [])]);
+    if (departmentIds.length) filters.push(inArray(leads.departmentId, departmentIds));
+    const statuses = [query.status, ...(query.statuses ?? [])].filter((value): value is string => value === "open" || value === "won" || value === "lost");
+    if (statuses.length) filters.push(inArray(leads.status, statuses));
+    const priorities = (query.priorities ?? []).filter((value) => ["low", "normal", "high"].includes(value));
+    if (priorities.length) filters.push(inArray(leads.priority, priorities));
+    if (query.businessNumber?.trim()) filters.push(ilike(leads.businessNumber, `%${query.businessNumber.trim()}%`));
+    if (query.title?.trim()) filters.push(ilike(leads.title, `%${query.title.trim()}%`));
+    if (query.customer?.trim()) filters.push(ilike(customers.displayName, `%${query.customer.trim()}%`));
+    if (query.source?.trim()) filters.push(ilike(leads.source, `%${query.source.trim()}%`));
+    if (query.valueMin) filters.push(sql`${leads.estimatedValue} >= ${query.valueMin}::numeric`);
+    if (query.valueMax) filters.push(sql`${leads.estimatedValue} <= ${query.valueMax}::numeric`);
+    if (query.ids) filters.push(query.ids.length ? inArray(leads.id, ids(query.ids)) : sql`false`);
     const term = query.q?.trim();
     if (term) {
       const pattern = `%${term}%`;
       filters.push(or(ilike(leads.title, pattern), ilike(leads.businessNumber, pattern), ilike(leads.importedLeadId, pattern), sql`${leads.id}::text ilike ${pattern}`)!);
     }
     const where = and(...filters);
-    const [count] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(where);
+    const [count] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads)
+      .innerJoin(customers, eq(customers.id, leads.customerId))
+      .where(where);
     const rows = await currentDb().select({
       lead: leads,
       customerName: customers.displayName,
@@ -301,10 +367,10 @@ export async function listLeads(session: Session, query: { q?: string; pipeline?
       .innerJoin(customers, eq(customers.id, leads.customerId))
       .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
       .where(where)
-      .orderBy(desc(leads.updatedAt))
+      .orderBy(...leadOrder(query.sort))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE);
-    return { rows, page, total: count?.n ?? 0, pageCount: Math.max(1, Math.ceil((count?.n ?? 0) / PAGE_SIZE)) };
+    return { rows, page, pageSize: PAGE_SIZE, total: count?.n ?? 0, pageCount: Math.max(1, Math.ceil((count?.n ?? 0) / PAGE_SIZE)) };
   });
 }
 
@@ -402,6 +468,16 @@ export async function leadsForCustomer(session: Session, customerId: string) {
   });
 }
 
+export async function openLeadCount(session: Session) {
+  if (!canReadLeads(session)) return null;
+  return withTenant(session, async () => {
+    const visible = await leadScope(session);
+    const [row] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads)
+      .where(and(visible, isNull(leads.archivedAt), eq(leads.status, "open")));
+    return row?.n ?? 0;
+  });
+}
+
 export async function crmDashboard(session: Session, days = 30) {
   if (!canReadLeads(session) && !hasGrant(session, "crm.tasks", "read")) return null;
   return withTenant(session, async () => {
@@ -453,14 +529,16 @@ export async function reportingDate() {
 }
 
 export async function leadChoices(session: Session) {
-  if (!canReadLeads(session)) return { employees: [], departments: [], customers: [], pipelines: [], leads: [] };
+  if (!canReadLeads(session)) return { employees: [], departments: [], customers: [], pipelines: [], stages: [], leads: [] };
   return withTenant(session, async () => {
-    const [people, teams, boards] = await Promise.all([
+    const [people, teams, boards, stages] = await Promise.all([
       currentDb().select().from(employees).orderBy(asc(employees.displayName)),
       currentDb().select().from(departments).orderBy(asc(departments.name)),
       currentDb().select().from(pipelines).where(isNull(pipelines.archivedAt)).orderBy(asc(pipelines.name)),
+      currentDb().select({ id: pipelineStages.id, name: pipelineStages.name, pipelineId: pipelineStages.pipelineId })
+        .from(pipelineStages).where(isNull(pipelineStages.archivedAt)).orderBy(asc(pipelineStages.pipelineId), asc(pipelineStages.sortOrder)),
     ]);
-    return { employees: people, departments: teams, customers: [] as { id: string; displayName: string }[], pipelines: boards, leads: [] as { id: string; title: string; businessNumber: string }[] };
+    return { employees: people, departments: teams, customers: [] as { id: string; displayName: string }[], pipelines: boards, stages, leads: [] as { id: string; title: string; businessNumber: string }[] };
   });
 }
 
