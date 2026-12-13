@@ -1,6 +1,16 @@
 # PLU dashboard metric registry
 
-Date: 2026-12-04. Covers the Owner dashboard (`web/src/app/(app)/page.tsx`) and the supervision page. `ANALYTICS_METRIC_REGISTRY.md` covers the `/analytics` page and stays valid for those cards. This file adds the dashboard sections.
+## Current CRM dashboard
+
+The CRM home (`web/src/app/(app)/page.tsx`) shows five current totals where permitted: open conversations, open tasks, open tickets, active leads and customers. Needs attention shows only nonzero overdue, reopened, unassigned or unread queues. Those categories can overlap, so they are not added into a total.
+
+The period, department and employee filters apply only to CRM activity: new customers, new leads, daily additions and their recent records. The previous count is shown without a percentage when the baseline is zero. An invalid custom range hides activity figures without changing the current totals.
+
+The invoice ledger counts each invoice row once by its current primary status. It shows total rows, Ready, Flagged and any unclassified rows. The review queue can contain several issues for the same row, and finance reports count exceptions and approvals by period. Neither count is interchangeable with flagged invoice rows. Ready is a calculated status, not an approval. Finance and supervision links are shown only with the corresponding access.
+
+## Legacy metric definitions
+
+The following inventory describes the original December 4 dashboard. It records source definitions for metrics now split across CRM home, the dedicated workspaces and supervision. See `ANALYTICS_METRIC_REGISTRY.md` for `/analytics`.
 
 ## Rules that apply to every metric
 
