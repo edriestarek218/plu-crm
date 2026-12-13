@@ -10,6 +10,8 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: /Good day/ })).toBeVisible();
 }
 
@@ -37,7 +39,7 @@ test("owner runs a lead from a customer through the pipeline, tasks, and follow-
   await page.getByRole("button", { name: "Create customer" }).click();
   await page.getByLabel("Display name").fill(customerName);
   await page.getByRole("textbox", { name: "Phone", exact: true }).fill("+966 55 440 2200");
-  await page.getByRole("button", { name: "Create customer" }).click();
+  await page.getByRole("dialog", { name: "Create customer" }).getByRole("button", { name: "Create customer" }).click();
   await expect(page.getByRole("heading", { name: customerName })).toBeVisible();
   await page.getByLabel(fieldLabel).fill("Evening");
   await page.locator("form").filter({ has: page.getByLabel(fieldLabel) }).getByRole("button", { name: "Save", exact: true }).click();
@@ -109,8 +111,9 @@ test("owner runs a lead from a customer through the pipeline, tasks, and follow-
   await page.screenshot({ path: path.join(shots, "phase04-customer-relations.png"), fullPage: true });
 
   await page.goto("/");
-  await expect(page.getByLabel("Leads").getByText("Active leads")).toBeVisible();
-  await expect(page.getByLabel("Tasks").getByText("Open tasks")).toBeVisible();
+  const overview = page.getByRole("region", { name: "At a glance" });
+  await expect(overview.getByRole("link", { name: /Active leads/ })).toBeVisible();
+  await expect(overview.getByRole("link", { name: /Open tasks/ })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase04-dashboard-desktop.png"), fullPage: true });
 
   await page.goto("/crm/leads");

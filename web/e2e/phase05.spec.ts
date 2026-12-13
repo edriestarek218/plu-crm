@@ -10,6 +10,8 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: /Good day/ })).toBeVisible();
 }
 
@@ -86,7 +88,7 @@ test("owner records a conversation and a ticket without sending anything", async
 test("owner opens users and access", async ({ page }) => {
   await signIn(page, "owner@plu.local", "owner-plu-dev");
   await openWorkspace(page,"Access");
-  await expect(page.getByRole("heading", { name: "Users and access" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Employees" })).toBeVisible();
   await expect(page.getByText(/active seats in use/)).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase05-access-desktop.png"), fullPage: true });
 });
