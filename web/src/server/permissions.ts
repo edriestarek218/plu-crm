@@ -375,6 +375,25 @@ export const TENANT_GRANTS: Record<Exclude<RoleCode, "platform_administrator">, 
   ],
 };
 
+/** Where each role lands after sign-in. Falls back to the dashboard. */
+export const ROLE_LANDING: Array<[string, string]> = [
+  ["owner", "/owner"],
+  ["finance", "/finance"],
+  ["sales_manager", "/sales"],
+  ["operations_manager", "/operations"],
+  ["operations_member", "/operations"],
+  ["manager", "/sales"],
+  ["customer_support", "/crm/inbox"],
+  ["sales", "/crm/my-work"],
+  ["marketing", "/marketing"],
+  ["employee", "/me"],
+  ["scortech_technical", "/studio/equations"],
+];
+
+export function landingFor(roles: string[]) {
+  return ROLE_LANDING.find(([role]) => roles.includes(role))?.[1] ?? "/";
+}
+
 export const PLATFORM_GRANTS: Array<[string, string]> = [["platform.dashboard", "read"]];
 
 export function grantKey(resource: string, action: string) {
