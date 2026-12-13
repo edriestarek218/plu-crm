@@ -1,0 +1,424 @@
+{
+  "generatedAt": "2026-12-07T22:16:44.483Z",
+  "database": "postgresql://***@localhost:5433/plu",
+  "sections": [
+    {
+      "source": "P&L — Finance Operations — LIVE.xlsx › Ossos Flowers Import — LIVE",
+      "equations": [
+        "EQ-FIN-DUP-001 (K)",
+        "EQ-FIN-GP-001 (L)",
+        "EQ-FIN-STATUS-001 (M)"
+      ],
+      "provenance": {
+        "imported": "A–J, N, O (stored as imported)",
+        "calculated": "K, L, M recalculated by PLU's published equations; workbook values are cached results"
+      },
+      "rows": 427,
+      "matchedRows": 425,
+      "amountWorkbook": "1273356.0500",
+      "amountStored": "1265508.0500",
+      "duplicateCount": {
+        "match": 423,
+        "mismatch": [
+          "#INV-26-2292 (row 14): workbook 2 vs PLU 1.0000",
+          "#INV-26-2261 (row 34): workbook 2 vs PLU 1.0000"
+        ]
+      },
+      "calculatedGp": {
+        "match": 425,
+        "mismatch": [],
+        "blankBoth": 0
+      },
+      "status": {
+        "match": 423,
+        "mismatch": [
+          "#INV-26-2292 (row 14): workbook \"DUPLICATE INVOICE\" vs PLU \"MISSING LEAD ID\"",
+          "#INV-26-2261 (row 34): workbook \"DUPLICATE INVOICE\" vs PLU \"READY\""
+        ]
+      },
+      "missingInPlu": [
+        "#INV-26-2292",
+        "#INV-26-2261"
+      ],
+      "storedRowsNotInWorkbook": 0
+    },
+    {
+      "source": "P&L — Finance Operations — LIVE.xlsx › Ossos Events Import — LIVE",
+      "equations": [
+        "EQ-FIN-DUP-001 (K)",
+        "EQ-FIN-GP-001 (L)",
+        "EQ-FIN-STATUS-001 (M)"
+      ],
+      "provenance": {
+        "imported": "A–J, N, O (stored as imported)",
+        "calculated": "K, L, M recalculated by PLU's published equations; workbook values are cached results"
+      },
+      "rows": 17,
+      "matchedRows": 17,
+      "amountWorkbook": "824008.0000",
+      "amountStored": "824008.0000",
+      "duplicateCount": {
+        "match": 17,
+        "mismatch": []
+      },
+      "calculatedGp": {
+        "match": 17,
+        "mismatch": [],
+        "blankBoth": 0
+      },
+      "status": {
+        "match": 17,
+        "mismatch": []
+      },
+      "missingInPlu": [],
+      "storedRowsNotInWorkbook": 0
+    },
+    {
+      "source": "P&L — Owner Finance & Payroll — LIVE.xlsx › Owner Payroll — LIVE",
+      "equations": [
+        "EQ-PAY-002 final payroll (J)",
+        "EQ-PAY-003 owner approval (M)",
+        "EQ-PAY-004 payroll status (N)"
+      ],
+      "provenance": {
+        "imported": "A–I, K, L, O, P, Q",
+        "calculated": "J, M, N by PLU's live payroll engine"
+      },
+      "note": "Counts only. Individual payroll values are confidential and not written to this report.",
+      "rows": 325,
+      "storedRows": 325,
+      "finalPayroll": {
+        "match": 324,
+        "mismatch": 0,
+        "workbookNotRecalculated": [
+          49
+        ]
+      },
+      "status": {
+        "match": 325,
+        "mismatch": 0,
+        "examples": []
+      },
+      "ownerApproval": {
+        "match": 324,
+        "mismatch": 0,
+        "workbookNotRecalculated": 1
+      },
+      "engineVsWorkbook": {
+        "match": 325,
+        "mismatch": 0
+      },
+      "cachedStatusBlank": 0
+    },
+    {
+      "source": "P&L — Owner Finance & Payroll — LIVE.xlsx › Acceptance Test — Backend Payro (hidden)",
+      "note": "Synthetic acceptance fixture. Uses the acceptance formula set (owner approval gate, ROUND 2), which differs from the live sheet (decision D17).",
+      "cases": [
+        {
+          "scenario": "Unlocked month",
+          "multiplier": {
+            "workbook": "0.9",
+            "plu": "0.9",
+            "match": true
+          },
+          "backendBonus": {
+            "workbook": "1350",
+            "plu": "1350.00",
+            "match": true
+          },
+          "finalPayable": {
+            "workbook": null,
+            "plu": null,
+            "match": true
+          },
+          "status": {
+            "workbook": "MONTH NOT LOCKED",
+            "expected": "MONTH NOT LOCKED",
+            "plu": "MONTH NOT LOCKED",
+            "match": true
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "scenario": "Unverified incentive",
+          "multiplier": {
+            "workbook": "0.9",
+            "plu": "0.9",
+            "match": true
+          },
+          "backendBonus": {
+            "workbook": "1350",
+            "plu": "1350.00",
+            "match": true
+          },
+          "finalPayable": {
+            "workbook": null,
+            "plu": null,
+            "match": true
+          },
+          "status": {
+            "workbook": "INCENTIVE NOT VERIFIED",
+            "expected": "INCENTIVE NOT VERIFIED",
+            "plu": "INCENTIVE NOT VERIFIED",
+            "match": true
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "scenario": "Awaiting owner approval",
+          "multiplier": {
+            "workbook": "0.9",
+            "plu": "0.9",
+            "match": true
+          },
+          "backendBonus": {
+            "workbook": "1350",
+            "plu": "1350.00",
+            "match": true
+          },
+          "finalPayable": {
+            "workbook": null,
+            "plu": null,
+            "match": true
+          },
+          "status": {
+            "workbook": "PENDING OWNER PAYROLL APPROVAL",
+            "expected": "PENDING OWNER PAYROLL APPROVAL",
+            "plu": "PENDING OWNER PAYROLL APPROVAL",
+            "match": true
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "scenario": "Approved not transferred",
+          "multiplier": {
+            "workbook": "0.9",
+            "plu": "0.9",
+            "match": true
+          },
+          "backendBonus": {
+            "workbook": "1350",
+            "plu": "1350.00",
+            "match": true
+          },
+          "finalPayable": {
+            "workbook": "13600",
+            "plu": "13600.00",
+            "match": true
+          },
+          "status": {
+            "workbook": "APPROVED - NOT TRANSFERRED",
+            "expected": "APPROVED - NOT TRANSFERRED",
+            "plu": "APPROVED - NOT TRANSFERRED",
+            "match": true
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "scenario": "Transfer reference missing",
+          "multiplier": {
+            "workbook": "0.9",
+            "plu": "0.9",
+            "match": true
+          },
+          "backendBonus": {
+            "workbook": "1350",
+            "plu": "1350.00",
+            "match": true
+          },
+          "finalPayable": {
+            "workbook": "13600",
+            "plu": "13600.00",
+            "match": true
+          },
+          "status": {
+            "workbook": "TRANSFER REFERENCE MISSING",
+            "expected": "TRANSFER REFERENCE MISSING",
+            "plu": "TRANSFER REFERENCE MISSING",
+            "match": true
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "scenario": "Transfer recorded",
+          "multiplier": {
+            "workbook": "0.9",
+            "plu": "0.9",
+            "match": true
+          },
+          "backendBonus": {
+            "workbook": "1350",
+            "plu": "1350.00",
+            "match": true
+          },
+          "finalPayable": {
+            "workbook": "13600",
+            "plu": "13600.00",
+            "match": true
+          },
+          "status": {
+            "workbook": "TRANSFER RECORDED",
+            "expected": "TRANSFER RECORDED",
+            "plu": "TRANSFER RECORDED",
+            "match": true
+          },
+          "workbookPass": "PASS"
+        }
+      ]
+    },
+    {
+      "source": "P&L — Owner Finance & Payroll — LIVE.xlsx › Acceptance Test — Full Company (hidden)",
+      "note": "Synthetic gate cases. Variable pay amounts here are fixture inputs, not PLU calculations.",
+      "cases": [
+        {
+          "stage": "Sales",
+          "row": 2,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "1000",
+            "workbook": "1000"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Sales",
+          "row": 3,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "1200",
+            "workbook": "1200"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Management",
+          "row": 4,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "600",
+            "workbook": "600"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Management",
+          "row": 5,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "750",
+            "workbook": "750"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Finance",
+          "row": 6,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "1500",
+            "workbook": "1500"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Production",
+          "row": 7,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "1500",
+            "workbook": "1500"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Media",
+          "row": 8,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "750",
+            "workbook": "750"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Media",
+          "row": 9,
+          "expectedStatus": "READY FOR PAYROLL",
+          "workbookStatus": "READY FOR PAYROLL",
+          "plu": "READY FOR PAYROLL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "750",
+            "workbook": "750"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Negative control",
+          "row": 10,
+          "expectedStatus": "FINANCE VERIFICATION MISSING",
+          "workbookStatus": "FINANCE VERIFICATION MISSING",
+          "plu": "FINANCE VERIFICATION MISSING",
+          "statusMatch": true,
+          "variable": {
+            "expected": "1000",
+            "workbook": "1000"
+          },
+          "workbookPass": "PASS"
+        },
+        {
+          "stage": "Negative control",
+          "row": 11,
+          "expectedStatus": "PENDING OWNER APPROVAL",
+          "workbookStatus": "PENDING OWNER APPROVAL",
+          "plu": "PENDING OWNER APPROVAL",
+          "statusMatch": true,
+          "variable": {
+            "expected": "1500",
+            "workbook": "1500"
+          },
+          "workbookPass": "PASS"
+        }
+      ]
+    },
+    {
+      "source": "P&L — Owner Finance & Payroll — LIVE.xlsx › Owner Month-End — LIVE",
+      "provenance": {
+        "imported": "All columns are stored as imported source aggregates (value_provenance = imported_source)",
+        "calculated": "Achievement % is re-derived here as revenue ÷ target to check the workbook's own arithmetic"
+      },
+      "rows": 26,
+      "storedRows": 26,
+      "target": 26,
+      "revenue": 26,
+      "variable": 26,
+      "achievementRecomputed": {
+        "match": 26,
+        "mismatch": 0,
+        "notComputable": 0
+      },
+      "mismatches": []
+    }
+  ]
+}
