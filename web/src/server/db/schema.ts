@@ -1657,6 +1657,85 @@ export const eventDateChanges = pgTable("event_date_changes", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Marketing Operations › Campaign Spend. Campaign ID is the client's own code. */
+export const marketingCampaigns = pgTable("marketing_campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  channel: text("channel").notNull().default(""),
+  paid: boolean("paid").notNull().default(true),
+  department: text("department").notNull().default(""),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  budget: numeric("budget", { precision: 18, scale: 4 }),
+  status: text("status").notNull().default("planned"),
+  createdBy: uuid("created_by").references(() => users.id),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Monthly actual spend per campaign. Only finance-verified spend enters cost per lead. */
+export const marketingSpend = pgTable("marketing_spend", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  campaignId: uuid("campaign_id").notNull().references(() => marketingCampaigns.id),
+  month: date("month").notNull(),
+  amount: numeric("amount", { precision: 18, scale: 4 }).notNull(),
+  evidence: text("evidence").notNull(),
+  enteredBy: uuid("entered_by").references(() => users.id),
+  financeVerified: boolean("finance_verified").notNull().default(false),
+  verifiedBy: uuid("verified_by").references(() => users.id),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Marketing Operations › Lead Registry. One marketing-verified acquisition source per lead. */
+export const leadAttributions = pgTable("lead_attributions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  leadId: uuid("lead_id").notNull().references(() => leads.id),
+  campaignId: uuid("campaign_id").references(() => marketingCampaigns.id),
+  source: text("source").notNull(),
+  channel: text("channel").notNull().default(""),
+  paid: boolean("paid"),
+  evidence: text("evidence").notNull(),
+  verifiedBy: uuid("verified_by").references(() => users.id),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+  recordVersion: integer("record_version").notNull().default(1),
+});
+
+/** Partner Control. A case closes only when all four confirmations are recorded and no exception is open. */
+export const partnerCases = pgTable("partner_cases", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  caseNumber: text("case_number").notNull(),
+  month: date("month").notNull(),
+  partner: text("partner").notNull(),
+  leadRef: text("lead_ref").notNull().default(""),
+  invoiceRef: text("invoice_ref").notNull(),
+  partnerItem: text("partner_item").notNull().default(""),
+  coordinationBy: uuid("coordination_by").references(() => users.id),
+  coordinationAt: timestamp("coordination_at", { withTimezone: true }),
+  financeBy: uuid("finance_by").references(() => users.id),
+  financeAt: timestamp("finance_at", { withTimezone: true }),
+  warehouseBy: uuid("warehouse_by").references(() => users.id),
+  warehouseAt: timestamp("warehouse_at", { withTimezone: true }),
+  reconciliationBy: uuid("reconciliation_by").references(() => users.id),
+  reconciliationAt: timestamp("reconciliation_at", { withTimezone: true }),
+  exception: text("exception").notNull().default(""),
+  exceptionResolvedAt: timestamp("exception_resolved_at", { withTimezone: true }),
+  evidence: text("evidence").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** One row per (department, invoice number) that has ever had more than one imported copy. */
 export const invoiceDuplicateGroups = pgTable(
   "invoice_duplicate_groups",

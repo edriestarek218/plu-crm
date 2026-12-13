@@ -150,6 +150,13 @@
       "breakpoints": true
     },
     {
+      "idx": 21,
+      "version": "7",
+      "when": 1796930000000,
+      "tag": "0021_marketing_partner_control",
+      "breakpoints": true
+    },
+    {
       "idx": 22,
       "version": "7",
       "when": 1796940000000,
