@@ -65,7 +65,7 @@ const OWNER_EXTRA: Array<[string, string]> = [
 
 export type RoleCode = (typeof ROLE_CODES)[number];
 
-/** Tenant grants. owner.payroll is intentionally absent. */
+/** Tenant grants. Payroll and month-end are owner-only; finance does not receive salary grants. */
 export const TENANT_GRANTS: Record<Exclude<RoleCode, "platform_administrator">, Array<[string, string]>> = {
   owner: [
     ["dashboard", "read"],
@@ -85,6 +85,13 @@ export const TENANT_GRANTS: Record<Exclude<RoleCode, "platform_administrator">, 
     ["finance.review", "write"],
     ["finance.approval", "write"],
     ["finance.analytics", "read"],
+    ["owner.payroll", "read"],
+    ["owner.payroll", "write"],
+    ["owner.payroll", "import"],
+    ["owner.payroll", "export"],
+    ["owner.month_end", "read"],
+    ["owner.month_end", "write"],
+    ["owner.month_end", "import"],
     ["sales.operations", "read"],
     ["sales.orders", "read"],
     ["sales.orders", "write"],

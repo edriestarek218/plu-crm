@@ -43,6 +43,14 @@ export function canSeeFinance(session: Session) {
   return Boolean(session.organizationId) && hasGrant(session, "finance.invoices", "read");
 }
 
+export function canSeeOwnerPayroll(session: Session) {
+  return Boolean(session.organizationId) && hasGrant(session, "owner.payroll", "read");
+}
+
+export function canSeeOwnerMonthEnd(session: Session) {
+  return Boolean(session.organizationId) && hasGrant(session, "owner.month_end", "read");
+}
+
 export function omitConfidentialFinanceColumns<T extends { fieldKey: string }>(session: Session, columns: T[]) {
   const seeCosts = hasGrant(session, "finance.costs", "read");
   const seeGrossProfit = hasGrant(session, "finance.gross_profit", "read");
