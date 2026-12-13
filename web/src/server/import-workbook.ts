@@ -6,6 +6,7 @@ import { hasGrant, type Session } from "./access";
 import { saveConfigurableValue, validateFieldValue } from "./columns";
 import { currentDb, withTenant } from "./tenant";
 import { auditEvents, datasets, fieldPermissions, fields, importBatchRows, importBatches, importFieldMappings, salesInvoices } from "./db/schema";
+import { decideMatch, storedCopies } from "./finance/import-identity";
 import { recalculateDataset } from "./invoices";
 
 export { HEADER_TO_FIELD };
@@ -191,13 +192,6 @@ async function commitImportInTenant(session: Session, batchId: string, idempoten
   if (typeErrors.length) {
     return { ok: false as const, error: "Fix the invalid rows before committing. Nothing was saved." };
   }
-  const ambiguous = rows.filter((row) => row.existingCount > 1);
-  if (ambiguous.length) {
-    return {
-      ok: false as const,
-      error: "Some invoice numbers already have more than one row. Update those rows individually. Nothing was saved.",
-    };
-  }
   const { reserveIdempotency, finishIdempotency } = await import("./ops/changes");
   const reserved = await reserveIdempotency(session, "import.commit", idempotencyKey, batchId);
   if (!reserved.fresh) {
@@ -213,16 +207,41 @@ async function commitImportInTenant(session: Session, batchId: string, idempoten
     return { ok: true as const, queued: true, backgroundJobId: queued.id };
   }
   const touched: string[] = [];
+  const outcome = { unchanged: 0, revised: 0, newCopies: 0 };
+  const occurrences = new Map<string, number>();
+  for (const row of rows) {
+    const number = (row.payload as Record<string, string | null>).invoiceNumber ?? "";
+    occurrences.set(number, (occurrences.get(number) ?? 0) + 1);
+  }
+  // Rows already consumed by a match in this batch cannot be matched again (two identical workbook rows → one unchanged + one new copy).
+  const consumed = new Set<string>();
   for (const row of rows) {
       const payload = row.payload as Record<string, string | null>;
-      const [existing] = await database
-        .select()
-        .from(salesInvoices)
-        .where(and(eq(salesInvoices.department, batch.department), eq(salesInvoices.invoiceNumber, payload.invoiceNumber ?? "")))
-        .limit(1);
-      const keepSeparateSourceRow = row.duplicateInFile && row.existingCount === 0;
-      let invoiceId = existing && !keepSeparateSourceRow ? existing.id : "";
-      if (existing && !keepSeparateSourceRow) {
+      const invoiceNumber = payload.invoiceNumber ?? "";
+      const copies = (await storedCopies(database, batch.department, invoiceNumber)).filter((copy) => !consumed.has(copy.id));
+      const match = decideMatch(payload, copies, occurrences.get(invoiceNumber) ?? 1);
+      let invoiceId = match.existing?.id ?? "";
+      if (match.existing) consumed.add(match.existing.id);
+      if (match.action === "unchanged" && match.existing) {
+        outcome.unchanged += 1;
+        const existing = match.existing;
+        const manual = {
+          actualDeliveryExpense: payload.actualDeliveryExpense ?? existing.actualDeliveryExpense,
+          otherDirectExpenses: payload.otherDirectExpenses ?? existing.otherDirectExpenses,
+        };
+        await database.update(salesInvoices).set({
+          ...manual,
+          sourceFingerprint: match.fingerprint,
+          sourceImportedAt: existing.sourceImportedAt ?? new Date(),
+          updatedAt: new Date(),
+        }).where(eq(salesInvoices.id, existing.id));
+        if (manual.actualDeliveryExpense !== existing.actualDeliveryExpense || manual.otherDirectExpenses !== existing.otherDirectExpenses) {
+          const { supersedeApprovalIfMaterial } = await import("./finance/controls");
+          await supersedeApprovalIfMaterial(existing.id, ["actual_delivery_expense", "other_direct_expenses"]);
+        }
+      } else if (match.action === "revised" && match.existing) {
+        outcome.revised += 1;
+        const existing = match.existing;
         await database
           .update(salesInvoices)
           .set({
@@ -239,10 +258,23 @@ async function commitImportInTenant(session: Session, batchId: string, idempoten
             otherDirectExpenses: payload.otherDirectExpenses ?? existing.otherDirectExpenses,
             importBatchId: batch.id,
             sourceRow: row.sourceRow,
+            sourceFingerprint: match.fingerprint,
+            sourceImportedAt: new Date(),
             updatedAt: new Date(),
           })
           .where(eq(salesInvoices.id, existing.id));
+        await database.insert(auditEvents).values({
+          actorId: session.userId,
+          action: "import-revised-invoice",
+          entity: "sales_invoice",
+          entityId: existing.id,
+          before: { fingerprint: existing.sourceFingerprint, amount: existing.amount, lead_id: existing.leadId, order_date: existing.orderDate, material_packaging_cost: existing.materialPackagingCost, source_row: existing.sourceRow },
+          after: { fingerprint: match.fingerprint, amount: payload.amount, lead_id: payload.leadId, order_date: payload.orderDate, material_packaging_cost: payload.materialPackagingCost, source_row: row.sourceRow, batch_id: batch.id },
+        });
+        const { supersedeApprovalIfMaterial } = await import("./finance/controls");
+        await supersedeApprovalIfMaterial(existing.id, ["amount", "material_packaging_cost"]);
       } else {
+        outcome.newCopies += 1;
         const [inserted] = await database.insert(salesInvoices).values({
           department: batch.department,
           invoiceNumber: payload.invoiceNumber ?? "",
@@ -260,10 +292,13 @@ async function commitImportInTenant(session: Session, batchId: string, idempoten
           importBatchId: batch.id,
           sourceSheet: batch.department === "Flowers" ? "Ossos Flowers Import — LIVE" : "Ossos Events Import — LIVE",
           sourceRow: row.sourceRow,
+          sourceFingerprint: match.fingerprint,
+          sourceImportedAt: new Date(),
         })
           .returning({ id: salesInvoices.id });
         if (!inserted) throw new Error("The invoice row was not stored.");
         invoiceId = inserted.id;
+        consumed.add(invoiceId);
       }
       touched.push(invoiceId);
       for (const [key, value] of Object.entries(payload)) {
@@ -285,7 +320,7 @@ async function commitImportInTenant(session: Session, batchId: string, idempoten
       action: "commit-import",
       entity: "import_batch",
       entityId: batchId,
-      after: { department: batch.department, rows: rows.length, fileName: batch.fileName },
+      after: { department: batch.department, rows: rows.length, fileName: batch.fileName, ...outcome },
     });
   await recalculateDataset("sales_invoice", database, {
     recordIds: touched,
@@ -295,5 +330,5 @@ async function commitImportInTenant(session: Session, batchId: string, idempoten
   await syncFinanceExceptions(touched);
   await linkInvoiceIdentities(touched);
   await finishIdempotency(session, "import.commit", idempotencyKey, batchId);
-  return { ok: true as const };
+  return { ok: true as const, ...outcome };
 }
