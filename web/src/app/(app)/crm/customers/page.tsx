@@ -1,82 +1,85 @@
+import Link from "next/link";
 import { FormDrawer } from "@/components/form-drawer";
 import { CustomerForm } from "@/components/customer-form";
 import { createCustomerAction } from "@/app/crm-actions";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
 import { canReadCustomers, customerChoices, listCustomers, seesAllCustomers } from "@/server/crm/customers";
+import { customerCells, customerListQuery, customerTableQuery } from "@/server/crm/list-tables";
 import { hasGrant } from "@/server/access";
+import { listTableViews } from "@/server/table-views";
+import { DataTable, type TableColumn } from "@/components/data-table";
+import { PageHeader } from "@/components/page-header";
+import { tableQueryParams } from "@/lib/table-query";
 
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; kind?: string; status?: string; assigned?: string; department?: string; archived?: string; page?: string; error?: string }> }) {
+const CUSTOMER_SEGMENTS = [
+  { kind: "", label: "All customers" },
+  { kind: "individual", label: "Individuals" },
+  { kind: "business", label: "B2B businesses" },
+] as const;
+
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getSession();
   if (!session) redirect("/login");
   if (!canReadCustomers(session)) redirect("/denied");
   const params = await searchParams;
-  const page = Number(params.page ?? "1");
-  const [listed, choices] = await Promise.all([
-    listCustomers(session, { ...params, page }),
+  const table = customerTableQuery(params);
+  const listQuery = customerListQuery(table);
+  const kinds = new Set(listQuery.kinds?.filter((kind) => kind === "individual" || kind === "business"));
+  const activeKind = kinds.size === 1 ? [...kinds][0] : "";
+  const segmentFilters = { ...table.filters };
+  delete segmentFilters.kind;
+  const [listed, choices, views] = await Promise.all([
+    listCustomers(session, listQuery),
     customerChoices(session),
+    listTableViews(session, "crm.customers"),
   ]);
   if (!listed) redirect("/denied");
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) if (value && key !== "page") query.set(key, value);
+  const error = typeof params.error === "string" ? params.error : "";
+  const canWrite = hasGrant(session, "crm.customers", "write");
+  const canExport = hasGrant(session, "crm.customers", "export");
+  const columns: TableColumn[] = [
+    { key: "name", label: "Name", filter: "text", width: 220 },
+    { key: "kind", label: "Kind", filter: "select", width: 130, options: [{ value: "individual", label: "Individual" }, { value: "business", label: "Business" }] },
+    { key: "status", label: "Status", kind: "status", filter: "select", width: 130, options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }] },
+    { key: "email", label: "Email", filter: "text", width: 220 },
+    { key: "phone", label: "Phone", filter: "text", width: 160 },
+    { key: "updated", label: "Updated", kind: "date", filter: "date", width: 140, hidden: true },
+    ...listed.columns.map((column) => ({ key: `f:${column.id}`, label: column.label, sortable: false, width: 160 })),
+    ...(seesAllCustomers(session) ? [{ key: "assigned", label: "Assigned employee", filter: "select" as const, filterOnly: true, options: choices.employees.map((person) => ({ value: person.id, label: person.displayName })) }] : []),
+    { key: "department", label: "Department", filter: "select", filterOnly: true, options: choices.departments.map((department) => ({ value: department.id, label: department.name })) },
+    { key: "archived", label: "Archived", filter: "select", filterOnly: true, options: [{ value: "yes", label: "Show archived only" }] },
+  ];
   return (
     <main className="mx-auto max-w-6xl">
-      <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Customers</p>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-[family-name:var(--font-display)] text-4xl text-leaf">Customers</h1>
-        <p className="text-sm text-ink/60">{listed.total} {listed.total === 1 ? "customer" : "customers"}</p>
-      </div>
-      {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
-      <form className="mt-6 grid gap-3 rounded-lg border border-line bg-porcelain p-4 sm:grid-cols-2 lg:grid-cols-3" action="/crm/customers">
-        <label className="grid gap-1 text-sm">Search<input name="q" defaultValue={params.q ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
-        <label className="grid gap-1 text-sm">Kind
-          <select name="kind" defaultValue={params.kind ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">All</option><option value="individual">Individual</option><option value="business">Business</option></select>
-        </label>
-        <label className="grid gap-1 text-sm">Status
-          <select name="status" defaultValue={params.status ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-        </label>
-        {seesAllCustomers(session) ? (
-          <label className="grid gap-1 text-sm">Assigned employee
-            <select name="assigned" defaultValue={params.assigned ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">All</option>{choices.employees.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select>
-          </label>
-        ) : null}
-        <label className="grid gap-1 text-sm">Department
-          <select name="department" defaultValue={params.department ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">All</option>{choices.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
-        </label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="archived" value="yes" defaultChecked={params.archived === "yes"} /> Archived</label>
-        <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Apply</button>
-      </form>
-      <div className="mt-4 flex flex-wrap gap-4 text-sm">
-        {hasGrant(session, "crm.customers", "write") ? <FormDrawer label="Create customer"><CustomerForm action={createCustomerAction} employees={choices.employees} departments={choices.departments} submitLabel="Create customer" /></FormDrawer> : null}
-        {hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/export">Export CSV</a> : null}
-        {hasGrant(session, "crm.customers", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/customers/export?format=xlsx">Export XLSX</a> : null}
-        {hasGrant(session, "import", "commit") && hasGrant(session, "crm.customers", "write") ? <Link className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/import">Import</Link> : null}
-        <a className="text-leaf underline decoration-gold underline-offset-4" href="/exchange/template?dataset=customer">Empty template</a>
-      </div>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-start text-ink/55"><th className="px-2 py-2">Name</th><th className="px-2 py-2">Kind</th><th className="px-2 py-2">Status</th><th className="px-2 py-2">Email</th><th className="px-2 py-2">Phone</th>{listed.columns.map((column) => <th key={column.id} className="px-2 py-2">{column.label}</th>)}</tr></thead>
-          <tbody>
-            {listed.rows.map((customer) => (
-              <tr key={customer.id} className="border-t border-line">
-                <td className="px-2 py-2"><Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/customers/${customer.id}`}>{customer.displayName}</Link></td>
-                <td className="px-2 py-2">{customer.kind}</td>
-                <td className="px-2 py-2">{customer.status}</td>
-                <td className="px-2 py-2">{customer.email}</td>
-                <td className="px-2 py-2">{customer.phone}</td>
-                {listed.columns.map((column) => <td key={column.id} className="px-2 py-2">{listed.values[customer.id]?.[column.id] ?? ""}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {listed.rows.length === 0 ? <p className="mt-4 text-sm text-ink/60">No customers match this view. The count above is the stored total for these filters.</p> : null}
-      </div>
-      <p className="mt-4 text-sm text-ink/60">Page {listed.page} of {listed.pageCount}</p>
-      <div className="mt-2 flex gap-3 text-sm">
-        {listed.page > 1 ? <Link href={`/crm/customers?${new URLSearchParams({ ...Object.fromEntries(query), page: String(listed.page - 1) })}`}>Previous</Link> : null}
-        {listed.page < listed.pageCount ? <Link href={`/crm/customers?${new URLSearchParams({ ...Object.fromEntries(query), page: String(listed.page + 1) })}`}>Next</Link> : null}
-      </div>
+      <PageHeader
+        title="Customers"
+        description="Browse individual and business customers."
+        actions={canWrite ? <FormDrawer label="Create customer"><CustomerForm action={createCustomerAction} employees={choices.employees} departments={choices.departments} submitLabel="Create customer" /></FormDrawer> : null}
+      />
+      <nav className="mb-4 flex flex-wrap gap-2" aria-label="Customer segments">
+        {CUSTOMER_SEGMENTS.map(({ kind, label }) => {
+          const query = tableQueryParams({ ...table, filters: segmentFilters, page: 1 }, { kind });
+          const active = kind === activeKind;
+          return (
+            <Link key={kind} href={query.size ? `/crm/customers?${query}` : "/crm/customers"} aria-current={active ? "page" : undefined} scroll={false} className="btn" data-variant={active ? undefined : "quiet"}>
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+      {error ? <p className="notice mb-4" data-tone="error">{error}</p> : null}
+      <DataTable
+        viewKey="crm.customers"
+        views={views}
+        drawerTitle="Customer"
+        emptyMessage={table.q || Object.keys(table.filters).length ? "No customers match your filters." : "No customers yet."}
+        server={{ query: table, total: listed.total }}
+        selectable={canExport}
+        columns={columns}
+        rows={listed.rows.map((customer) => ({ id: customer.id, href: `/crm/customers/${customer.id}`, cells: customerCells(listed, customer) }))}
+        exportConfig={canExport ? { mode: "server", href: "/crm/customers/export", formats: ["xlsx", "csv"] } : undefined}
+      />
     </main>
   );
 }
