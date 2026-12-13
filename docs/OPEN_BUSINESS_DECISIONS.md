@@ -30,8 +30,8 @@ Cross-department review is also implemented, and it does not change D1. The work
 | D14 | Where is review priority defined? | Only cached HIGH and CHECK values exist |
 | D15 | Which missing-invoice status list is official? | Reconfirmed. Status formula writes `OSSOS MATCHED — AUTO APPROVED` when the match count is 1. F3 and B3 count `OSSOS MATCHED — FINANCE REVIEW`, which that formula never writes. Column H is titled Finance Approved? and looks up signoff sales value |
 | D16 | Are the external Google tabs still the system of record? | Spreadsheet `1VSU3Iz28EFcIzaTPBRuSmIKFReWHaFoRn4Q_MSvPKw8` is not in `data/` |
-| D17 | Which payroll formula wins? | Reconfirmed 2026-12-02. Live `J2` uses `N()` and `MAX(0)` and does not require the owner-approval column. Live `M2` sets approval to Yes when salary is entered. The acceptance sheet rounds to 2 decimals, requires owner approval, and does not use `N()` or `MAX(0)` |
-| D18 | Payroll join key | Reconfirmed. `H2`, `I2`, `K2`, and `L2` use `INDEX(..., ROW()-1, COLUMN()-7)` |
+| D17 | Which payroll formula wins? | **Resolved for operations 2026-12-07:** live Owner Payroll formulas are authoritative in `/owner/payroll`. Acceptance formulas remain executable tests only (`EQ-PAY-ACCEPTANCE`). |
+| D18 | Payroll join key | **Resolved 2026-12-07:** CRM identity is `period_month + department + employee_name`. Excel positional INDEX is not used as a database join. |
 | D19 | Chocolate `box|tray` language | The regex is English |
 | D20 | Translations | Workbook labels are English. Arabic RTL changes direction only |
 
