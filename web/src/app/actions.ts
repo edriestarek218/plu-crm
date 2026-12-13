@@ -23,6 +23,7 @@ import { changeFieldDataType, createDataset, createField, moveField, saveInvoice
 import { ROLE_CODES } from "@/lib/field-types";
 import { getSession } from "@/server/auth";
 import { blocked, clearFailures, recordFailure } from "@/server/ops/limits";
+import { landingFor } from "@/server/permissions";
 
 async function requireUser() {
   const session = await getSession();
@@ -42,7 +43,7 @@ export async function loginAction(formData: FormData) {
   }
   clearFailures(bucket);
   await setSession(session);
-  redirect("/");
+  redirect(session.mustChangePassword ? "/account/password" : landingFor(session.roles));
 }
 
 export async function changePasswordAction(formData: FormData) {
