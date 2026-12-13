@@ -13,6 +13,7 @@ import {
 } from "../db/schema";
 import { CONFLICT, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
+import { approvalEligibility, excludedDispositionSql, syncDuplicateGroups, type Eligibility } from "./duplicates";
 
 const MATERIAL = new Set(["amount", "material_packaging_cost", "actual_delivery_expense", "other_direct_expenses"]);
 
@@ -35,21 +36,39 @@ export function eventVisible(grants: string[], entityType: string) {
 
 export async function syncFinanceExceptions(invoiceIds?: string[]) {
   const database = currentDb();
+  await syncDuplicateGroups(invoiceIds);
   const scope = invoiceIds?.length ? sql`and i.id in (${sql.join(invoiceIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``;
+  // Copies voided or superseded in duplicate resolution leave the exception queue with an explicit note.
+  await database.execute(sql`
+    update finance_exceptions e set
+      status = 'resolved',
+      resolved_at = coalesce(e.resolved_at, now()),
+      resolution_notes = case when e.resolution_notes = '' then 'This copy was voided or superseded in duplicate resolution.' else e.resolution_notes end,
+      record_version = e.record_version + 1
+    from sales_invoices i
+    where e.organization_id = app_current_org()
+      and e.status in ('open', 'reopened')
+      and i.id = e.invoice_id
+      and i.disposition in ('void', 'superseded')
+      ${invoiceIds?.length ? sql`and e.invoice_id in (${sql.join(invoiceIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``}
+  `);
   await database.execute(sql`
     with rules as (
       select i.id as invoice_id, i.organization_id, rule.category, rule.source_rule
       from sales_invoices i
       left join current_calculations dup on dup.invoice_id = i.id and dup.field_key = 'duplicate_count'
       left join current_calculations gp on gp.invoice_id = i.id and gp.field_key = 'calculated_gp'
+      left join reconciliation_cases rc on rc.sales_invoice_id = i.id and rc.organization_id = i.organization_id
+      left join invoice_duplicate_groups g on g.organization_id = i.organization_id and g.department = i.department and g.invoice_number = i.invoice_number
       join lateral (
         values
-          ('duplicate_invoice', 'EQ-FIN-DUP-001', dup.result_numeric > 1),
+          ('duplicate_invoice', 'EQ-FIN-DUP-001', dup.result_numeric > 1 and coalesce(g.status, 'unresolved') <> 'resolved'),
           ('missing_lead_id', 'EQ-FIN-STATUS-001', i.lead_id is null or btrim(i.lead_id) = ''),
           ('incomplete_costs', 'EQ-FIN-GP-001', i.amount is null or i.material_packaging_cost is null or i.actual_delivery_expense is null or i.other_direct_expenses is null),
           ('negative_gross_profit', 'EQ-FIN-GP-001', gp.result_numeric < 0)
       ) as rule(category, source_rule, active) on rule.active
       where i.organization_id = app_current_org()
+        and i.disposition not in ('void', 'superseded')
       ${scope}
     )
     insert into finance_exceptions (organization_id, invoice_id, category, severity, source_rule, status, detected_at)
@@ -77,8 +96,10 @@ export async function syncFinanceExceptions(invoiceIds?: string[]) {
         select 1 from sales_invoices i
         left join current_calculations dup on dup.invoice_id = i.id and dup.field_key = 'duplicate_count'
         left join current_calculations gp on gp.invoice_id = i.id and gp.field_key = 'calculated_gp'
-        where i.id = e.invoice_id and (
-          (e.category = 'duplicate_invoice' and dup.result_numeric > 1)
+        left join reconciliation_cases rc on rc.sales_invoice_id = i.id and rc.organization_id = i.organization_id
+        left join invoice_duplicate_groups g on g.organization_id = i.organization_id and g.department = i.department and g.invoice_number = i.invoice_number
+        where i.id = e.invoice_id and i.disposition not in ('void', 'superseded') and (
+          (e.category = 'duplicate_invoice' and dup.result_numeric > 1 and coalesce(g.status, 'unresolved') <> 'resolved')
           or (e.category = 'missing_lead_id' and (i.lead_id is null or btrim(i.lead_id) = ''))
           or (e.category = 'incomplete_costs' and (i.amount is null or i.material_packaging_cost is null or i.actual_delivery_expense is null or i.other_direct_expenses is null))
           or (e.category = 'negative_gross_profit' and gp.result_numeric < 0)
@@ -151,14 +172,21 @@ async function snapshotFor(invoiceId: string) {
   return { invoice, calculations };
 }
 
-function financiallyComplete(invoice: typeof salesInvoices.$inferSelect, calculations: { fieldKey: string; resultNumeric: string | null; resultText: string | null; formulaVersionId: string }[]) {
-  const duplicate = calculations.find((row) => row.fieldKey === "duplicate_count");
+/**
+ * Approval gate. The published EQ-FIN-DUP-001 count is the source-level duplicate signal; the separate approval-eligibility
+ * calculation (`approvalEligibility`) decides whether this copy may be approved: void/superseded copies never, copies in an
+ * unresolved duplicate group never, the single valid copy of a resolved group yes.
+ */
+export function financiallyComplete(
+  invoice: typeof salesInvoices.$inferSelect,
+  calculations: { fieldKey: string; resultNumeric: string | null; resultText: string | null; formulaVersionId: string }[],
+  eligibility: Eligibility,
+) {
   const gp = calculations.find((row) => row.fieldKey === "calculated_gp");
   const missing = [invoice.amount, invoice.materialPackagingCost, invoice.actualDeliveryExpense, invoice.otherDirectExpenses].some((value) => value === null);
-  const duplicateCount = duplicate?.resultNumeric === null || duplicate?.resultNumeric === undefined ? null : Number(duplicate.resultNumeric);
+  if (!eligibility.eligible) return { ok: false as const, error: eligibility.reason };
   if (!invoice.invoiceNumber || !invoice.leadId?.trim()) return { ok: false as const, error: "Invoice number and lead id are required before finance approval." };
   if (missing || !gp || gp.resultNumeric === null) return { ok: false as const, error: "Gross profit is incomplete. Missing costs stay blank and this invoice cannot be approved." };
-  if (duplicateCount !== null && duplicateCount > 1) return { ok: false as const, error: "A duplicate invoice reference cannot be approved until the duplicate exception is resolved." };
   return { ok: true as const, negative: Number(gp.resultNumeric) < 0, versions: Object.fromEntries(calculations.map((row) => [row.fieldKey, row.formulaVersionId])) };
 }
 
@@ -180,8 +208,12 @@ export async function reviewInvoice(
     const { invoice, calculations } = await snapshotFor(input.invoiceId);
     if (!invoice) return { ok: false as const, error: "Invoice was not found." };
     if (invoice.recordVersion !== input.expectedVersion) return { ok: false as const, conflict: true, error: CONFLICT };
+    const eligibility = await approvalEligibility(invoice);
+    if (input.action !== "rejected" && (eligibility.disposition === "void" || eligibility.disposition === "superseded")) {
+      return { ok: false as const, error: eligibility.reason };
+    }
     if (input.action === "approved") {
-      const ready = financiallyComplete(invoice, calculations);
+      const ready = financiallyComplete(invoice, calculations, eligibility);
       if (!ready.ok) return ready;
       if (ready.negative && !input.notes?.trim()) return { ok: false as const, error: "A negative gross profit needs a finance note before explicit approval." };
     }
@@ -209,7 +241,11 @@ export async function reviewInvoice(
         invoice_number: invoice.invoiceNumber,
         department: invoice.department,
       },
-      resultSnapshot: Object.fromEntries(calculations.map((row) => [row.fieldKey, row.resultNumeric ?? row.resultText])),
+      resultSnapshot: {
+        ...Object.fromEntries(calculations.map((row) => [row.fieldKey, row.resultNumeric ?? row.resultText])),
+        effective_duplicate_count: eligibility.effectiveDuplicateCount,
+        disposition: eligibility.disposition,
+      },
       reportingPeriod: null,
       idempotencyKey: input.idempotencyKey?.trim() ?? "",
     }).returning();
