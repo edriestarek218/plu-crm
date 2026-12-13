@@ -1210,9 +1210,43 @@ export const tickets = pgTable("tickets", {
   reopenReason: text("reopen_reason").notNull().default(""),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   assignmentVersion: integer("assignment_version").notNull().default(1),
+  requirementsJson: jsonb("requirements_json").$type<Record<string, string>>().notNull().default({}),
+  missingFieldsJson: jsonb("missing_fields_json").$type<string[]>().notNull().default([]),
+  extractionStatus: text("extraction_status").notNull().default("none"),
+  lastExtractionAt: timestamp("last_extraction_at", { withTimezone: true }),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ticketFieldProvenance = pgTable("ticket_field_provenance", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  ticketId: uuid("ticket_id").notNull(),
+  fieldKey: text("field_key").notNull(),
+  fieldValue: text("field_value").notNull().default(""),
+  sourceKind: text("source_kind").notNull().default("ai"),
+  confirmedByHuman: boolean("confirmed_by_human").notNull().default(false),
+  messageId: uuid("message_id"),
+  extractionJobId: uuid("extraction_job_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ticketExtractionJobs = pgTable("ticket_extraction_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  conversationId: uuid("conversation_id").notNull(),
+  ticketId: uuid("ticket_id"),
+  messageId: uuid("message_id").notNull(),
+  externalMessageRef: text("external_message_ref").notNull().default(""),
+  adapterKey: text("adapter_key").notNull().default("fake"),
+  status: text("status").notNull().default("pending"),
+  requestFingerprint: text("request_fingerprint").notNull(),
+  extractedJson: jsonb("extracted_json").$type<Record<string, string>>().notNull().default({}),
+  missingFieldsJson: jsonb("missing_fields_json").$type<string[]>().notNull().default([]),
+  errorText: text("error_text").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
 });
 
 export const ticketConversationLinks = pgTable("ticket_conversation_links", {
