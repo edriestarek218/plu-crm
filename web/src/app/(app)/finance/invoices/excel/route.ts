@@ -1,21 +1,24 @@
 import ExcelJS from "exceljs";
+import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { formatDecimal } from "@/lib/format";
 import { percentagePointsToExcelFraction } from "@/lib/percentage";
 import { hasGrant, omitConfidentialFinanceColumns } from "@/server/access";
 import { canSeeFinance, getSession } from "@/server/auth";
 import { loadOperationalInvoiceColumns } from "@/server/columns";
+import { invoiceListQueryFromRequest } from "@/server/finance/export-query";
 import { listInvoices } from "@/server/invoices";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getSession();
   if (!session || !canSeeFinance(session) || !hasGrant(session, "finance.invoices", "export")) {
     return new NextResponse("Forbidden", { status: 403 });
   }
-  const first = await listInvoices(session, { page: 1 });
+  const filters = invoiceListQueryFromRequest(request);
+  const first = await listInvoices(session, { ...filters, page: 1 });
   const rows = [...first.rows];
   for (let page = 2; page <= first.pageCount; page += 1) {
-    const chunk = await listInvoices(session, { page });
+    const chunk = await listInvoices(session, { ...filters, page });
     rows.push(...chunk.rows);
     if (chunk.rows.length < first.pageSize) break;
   }

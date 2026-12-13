@@ -550,8 +550,6 @@ export async function getInvoiceDetail(session: Session, id: string) {
   if (!canSeeFinance(session)) throw new AccessError();
   return withTenant(session, async () => {
   const database = currentDb();
-  const { rows } = await listInvoices(session, {});
-  const match = rows.find((row) => row.invoice.id === id);
   const [stored] = await database.select().from(salesInvoices).where(eq(salesInvoices.id, id)).limit(1);
   if (!stored) return null;
   const seeCosts = hasGrant(session, "finance.costs", "read");
@@ -575,6 +573,12 @@ export async function getInvoiceDetail(session: Session, id: string) {
       inputSnapshot: seeCosts ? row.inputSnapshot : {},
     };
   });
+  const summary = {
+    invoice,
+    duplicateCount: calculations.find((row) => row.fieldKey === "duplicate_count")?.resultNumeric ?? null,
+    calculatedGp: seeGrossProfit ? calculations.find((row) => row.fieldKey === "calculated_gp")?.resultNumeric ?? null : null,
+    exceptionStatus: calculations.find((row) => row.fieldKey === "exception_status")?.resultText ?? null,
+  };
   const activity = (await database
     .select()
     .from(auditEvents)
@@ -585,7 +589,7 @@ export async function getInvoiceDetail(session: Session, id: string) {
     before: seeCosts ? event.before : scrubFinanceAudit(event.before, seeGrossProfit),
     after: seeCosts ? event.after : scrubFinanceAudit(event.after, seeGrossProfit),
   }));
-  return { invoice, calculations, activity, summary: match };
+  return { invoice, calculations, activity, summary };
   });
 }
 
