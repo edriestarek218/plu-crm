@@ -27,7 +27,7 @@ async function actorEmployee(session: Session) {
   return employee ?? null;
 }
 
-async function ticketScope(session: Session) {
+export async function ticketScope(session: Session) {
   if (hasGrant(session, "crm.tickets", "tenant")) return undefined;
   const employee = await actorEmployee(session);
   if (!employee) return sql`false`;
