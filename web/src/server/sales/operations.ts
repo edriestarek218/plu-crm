@@ -14,6 +14,7 @@ import {
 } from "../db/schema";
 import { CONFLICT, finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { consumeRate } from "../ops/rate";
+import { leadVisible } from "../crm/leads";
 import { currentDb, withTenant } from "../tenant";
 
 const ORDER_STATUSES = new Set(["requested", "acknowledged", "confirmed", "cancelled"]);
@@ -319,9 +320,17 @@ export async function saveTarget(session: Session, input: { scope: "employee" | 
   if (!hasGrant(session, "sales.targets", "write")) return { ok: false as const, error: "Forbidden" };
   if (!input.periodLabel.trim() || !input.targetType.trim() || !input.targetValue.trim()) return { ok: false as const, error: "Period, type, and value are required." };
   if (!/^-?\d+(\.\d+)?$/.test(input.targetValue.trim())) return { ok: false as const, error: "Enter the target as a number. No target amount is assumed." };
+  if (input.scope === "employee" && !input.employeeId) return { ok: false as const, error: "Choose the employee this target belongs to." };
+  if (input.scope === "department" && !input.department?.trim()) return { ok: false as const, error: "Choose the department this target belongs to." };
   return withTenant(session, async () => {
-    const department = input.department?.trim() || "";
     const employeeId = input.scope === "employee" ? input.employeeId || null : null;
+    let department = input.department?.trim() || "";
+    if (employeeId) {
+      const people = await targetEmployees(session);
+      const person = people.find((row) => row.id === employeeId);
+      if (!person) return { ok: false as const, error: "That employee is not in your scope." };
+      department ||= person.department ?? "";
+    }
     const prior = await currentDb().select().from(salesTargets).where(and(
       eq(salesTargets.scope, input.scope),
       eq(salesTargets.department, department),
@@ -346,8 +355,30 @@ export async function saveTarget(session: Session, input: { scope: "employee" | 
   });
 }
 
+/** Target types the KPI engine and commission preview read. Other labels are stored but not measured. */
+export const TARGET_TYPES = ["Sales", "Revenue", "Qualified leads", "Conversion rate"] as const;
+
+/** Employees a target can be set for: everyone visible to the user, excluding confidential payroll records. */
+export async function targetEmployees(session: Session) {
+  const rows = await currentDb().select({ id: employees.id, name: employees.displayName, department: departments.name, departmentId: employees.departmentId })
+    .from(employees)
+    .leftJoin(departments, eq(departments.id, employees.departmentId))
+    .where(eq(employees.confidential, false))
+    .orderBy(employees.displayName);
+  if (hasGrant(session, "crm.leads", "tenant")) return rows;
+  const me = await actorEmployee(session);
+  if (!me) return [];
+  if (hasGrant(session, "crm.leads", "department")) return rows.filter((row) => row.departmentId && row.departmentId === me.departmentId);
+  return rows.filter((row) => row.id === me.id);
+}
+
+export async function targetChoices(session: Session) {
+  if (!hasGrant(session, "sales.targets", "write")) return null;
+  return withTenant(session, () => targetEmployees(session));
+}
+
 export async function approveTarget(session: Session, input: { id: string; expectedVersion: number }) {
-  if (!hasGrant(session, "sales.targets", "write")) return { ok: false as const, error: "Forbidden" };
+  if (!hasGrant(session, "sales.targets", "approve")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
     const [current] = await currentDb().select().from(salesTargets).where(eq(salesTargets.id, input.id)).limit(1);
     if (!current) return { ok: false as const, error: "Target was not found." };
@@ -383,11 +414,32 @@ export async function salesOverview(session: Session, department?: string) {
   return withTenant(session, async () => {
     const departmentRows = await currentDb().select().from(departments).orderBy(departments.name);
     const selected = departmentRows.find((row) => row.id === department);
-    const [leadCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(selected ? eq(leads.departmentId, selected.id) : undefined);
+    const leadScope = hasGrant(session, "crm.leads", "read") ? await leadVisible(session) : sql`false`;
+    const leadFilters = [leadScope, selected ? eq(leads.departmentId, selected.id) : undefined].filter(Boolean);
+    const leadWhere = leadFilters.length ? and(...(leadFilters as [typeof leadScope])) : undefined;
+    const [leadCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(leadWhere);
+    const seesTeam = hasGrant(session, "crm.leads", "tenant") || hasGrant(session, "crm.leads", "department");
+    const team = seesTeam
+      ? await currentDb().select({
+          employeeId: leads.assignedEmployeeId,
+          name: employees.displayName,
+          leads: sql<number>`count(*)::int`,
+        }).from(leads)
+          .leftJoin(employees, eq(employees.id, leads.assignedEmployeeId))
+          .where(leadWhere)
+          .groupBy(leads.assignedEmployeeId, employees.displayName)
+          .orderBy(sql`count(*) desc`)
+          .limit(20)
+      : [];
     const orderScope = hasGrant(session, "sales.orders", "read") ? await ownScope(session, "order") : sql`false`;
     const orderFilters = [orderScope, selected ? eq(externalOrderRefs.department, selected.name) : undefined].filter(Boolean);
     const [orderCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(externalOrderRefs).where(orderFilters.length ? and(...orderFilters as never[]) : undefined);
-    return { departments: departmentRows, leads: leadCount?.n ?? 0, orders: orderCount?.n ?? 0 };
+    return {
+      departments: departmentRows,
+      leads: leadCount?.n ?? 0,
+      orders: orderCount?.n ?? 0,
+      team: team.map((row) => ({ employeeId: row.employeeId, name: row.name ?? "Unassigned", leads: Number(row.leads) })),
+    };
   });
 }
 
