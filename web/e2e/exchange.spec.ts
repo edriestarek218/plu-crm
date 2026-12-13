@@ -16,7 +16,7 @@ test("owner imports a mapped invoice and sales cannot open the exchange", async 
   await mkdir(shots, { recursive: true });
   await mkdir("test-results", { recursive: true });
   await signIn(page, "owner@plu.local", "owner-plu-dev");
-  await openWorkspace(page,"Data exchange");
+  await openWorkspace(page,"Import / export");
   await expect(page.getByRole("heading", { name: "Import and export" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Customers", exact: true })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase03-exchange.png"), fullPage: true });
@@ -53,12 +53,17 @@ test("owner imports a mapped invoice and sales cannot open the exchange", async 
   await expect(page.getByText("5783.092")).toBeVisible();
 
   await page.getByRole("button", { name: "العربية" }).click();
+  await expect.poll(async () => (await page.context().cookies()).find((cookie) => cookie.name === "plu_dir")?.value).toBe("rtl");
   await page.goto("/exchange");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.screenshot({ path: path.join(shots, "phase03-exchange-rtl.png"), fullPage: true });
   await page.getByRole("button", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await page.waitForLoadState("networkidle");
   await signOut(page);
   await signIn(page, "sales@plu.local", "sales-plu-dev");
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Good day, Sales" })).toBeVisible();
   await page.goto("/exchange");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();

@@ -10,6 +10,8 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: /Good day/ })).toBeVisible();
 }
 
@@ -22,7 +24,7 @@ test("owner manages a customer and a contact, and other roles stay outside", asy
   await page.getByRole("button", { name: "Create customer" }).click();
   await page.getByLabel("Display name").fill(name);
   await page.getByRole("textbox", { name: "Phone", exact: true }).fill("+966 55 000 1122");
-  await page.getByRole("button", { name: "Create customer" }).click();
+  await page.getByRole("dialog", { name: "Create customer" }).getByRole("button", { name: "Create customer" }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
   const profile = page.url();
   await page.getByRole("navigation", { name: "Customer sections" }).getByRole("link", { name: "Contacts" }).click();
@@ -35,7 +37,7 @@ test("owner manages a customer and a contact, and other roles stay outside", asy
   await page.screenshot({ path: path.join(shots, "phase04a-profile-desktop.png"), fullPage: true });
 
   await openWorkspace(page,"Customers");
-  await page.getByLabel("Search").fill(name);
+  await page.getByRole("textbox", { name: "Search", exact: true }).fill(name);
   await page.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByRole("cell", { name })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase04a-customers-desktop.png"), fullPage: true });
@@ -48,8 +50,8 @@ test("owner manages a customer and a contact, and other roles stay outside", asy
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.screenshot({ path: path.join(shots, "phase04a-customers-rtl.png"), fullPage: true });
 
-  await page.goto("/crm/contacts");
-  await expect(page.getByRole("cell", { name: "Guest desk" }).first()).toBeVisible();
+  await page.goto(`/crm/contacts?q=${encodeURIComponent(name)}`);
+  await expect(page.getByRole("row", { name: new RegExp(`Guest desk.*${name}`) })).toBeVisible();
   await page.screenshot({ path: path.join(shots, "phase04a-contacts.png"), fullPage: true });
 
   await signOut(page);

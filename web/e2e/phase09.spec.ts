@@ -5,6 +5,8 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: /Good day/ })).toBeVisible();
 }
 
@@ -22,7 +24,7 @@ test("sales operations keeps order references separate from finance costs", asyn
   await expect(page.getByRole("heading", { name: "Handover" })).toBeVisible();
   await page.goto("/sales/targets");
   await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
-  await expect(page.getByText("Achievement is unpublished")).toBeVisible();
+  await expect(page.getByText("nothing is assumed when no target is approved")).toBeVisible();
   await page.goto("/finance/exceptions");
   await expect(page.getByRole("heading", { name: "This workspace is closed" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
