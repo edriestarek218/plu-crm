@@ -31,7 +31,7 @@ async function actorEmployee(session: Session) {
   return employee ?? null;
 }
 
-async function ownScope(session: Session, kind: "order" | "evidence" | "handover") {
+export async function ownScope(session: Session, kind: "order" | "evidence" | "handover") {
   if (hasGrant(session, "crm.leads", "tenant")) return undefined;
   const employee = await actorEmployee(session);
   if (!employee) {
