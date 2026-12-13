@@ -124,6 +124,7 @@ it("keeps department-scoped duplicates, blank costs, and the published gross pro
       { department: "Events", invoiceNumber: "DUP-7", leadId: "L-3", amount: "10", materialPackagingCost: "1", actualDeliveryExpense: "1", otherDirectExpenses: "0", sourceSheet: "Ossos Events Import — LIVE", sourceRow: 2 },
       { department: "Flowers", invoiceNumber: "BLANK-7", leadId: "", amount: "10", materialPackagingCost: null, actualDeliveryExpense: null, otherDirectExpenses: null, sourceSheet: "Ossos Flowers Import — LIVE", sourceRow: 4 },
       { department: "Flowers", invoiceNumber: "#INV-SAMPLE-500", leadId: "L-500", orderDate: "2024-06-15", amount: "7676.8000", materialPackagingCost: "1473.7080", actualDeliveryExpense: "420.0000", otherDirectExpenses: "0.0000", sourceSheet: "Ossos Flowers Import — LIVE", sourceRow: 5 },
+      { department: "Flowers", invoiceNumber: "LEAD-MIS-7", leadId: "L-OK", amount: "20", materialPackagingCost: "1", actualDeliveryExpense: "0", otherDirectExpenses: "0", sourceSheet: "Ossos Flowers Import — LIVE", sourceRow: 6 },
     ]);
     await recalculateAll();
     await syncFinanceExceptions();
@@ -172,6 +173,7 @@ it("matches expected invoices without treating one match as approval", async () 
       { department: "Flowers", expectedReference: "#INV-SAMPLE-500", leadReference: "L-500", expectedAmount: "7676.8000", sourceSystem: "Missing Invoice Control — LIVE" },
       { department: "Flowers", expectedReference: "MISSING-7", leadReference: "L-X", expectedAmount: "10.0000", importedMatchCount: 1, sourceSystem: "Missing Invoice Control — LIVE" },
       { department: "Flowers", expectedReference: "DUP-7", expectedAmount: "10.0000", sourceSystem: "Missing Invoice Control — LIVE" },
+      { department: "Flowers", expectedReference: "LEAD-MIS-7", leadReference: "L-BAD", expectedAmount: "20.0000", sourceSystem: "Missing Invoice Control — LIVE" },
     ]);
   });
   const scanned = await rebuildReconciliation(finance);
@@ -179,11 +181,16 @@ it("matches expected invoices without treating one match as approval", async () 
   const cases = await withTenant(finance, () => currentDb().select().from(reconciliationCases));
   expect(cases.find((row) => row.matchCount === 0)?.state).toBe("missing");
   expect(cases.find((row) => row.matchCount > 1)?.state).toBe("ambiguous");
-  const one = cases.find((row) => row.matchCount === 1);
+  const one = cases.find((row) => row.matchCount === 1 && row.state === "matched");
   expect(one?.state).toBe("matched");
+  const leadMismatch = cases.find((row) => row.state === "lead_mismatch");
+  expect(leadMismatch).toBeTruthy();
   const [invoice] = await withTenant(finance, () => currentDb().select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-SAMPLE-500")));
   expect(invoice.reviewState).not.toBe("approved");
-  expect(await listExceptions(finance, {})).not.toBeNull();
+  const listed = await listExceptions(finance, {});
+  expect(listed).not.toBeNull();
+  expect(listed?.some((row) => row.category === "missing_ososs_invoice")).toBe(true);
+  expect(listed?.some((row) => row.category === "lead_id_mismatch")).toBe(true);
   await appSql`select set_config('app.current_org', ${labOrg}, false)`;
   const hidden = await appSql<{ n: number }[]>`select count(*)::int as n from expected_invoices`;
   expect(Number(hidden[0]?.n ?? 0)).toBe(0);
