@@ -11,6 +11,11 @@ import { recalculateDataset } from "./invoices";
 
 export { HEADER_TO_FIELD };
 
+export const LEGACY_OSOSS_SHEETS = {
+  Flowers: "Ossos Flowers Import — LIVE",
+  Events: "Ossos Events Import — LIVE",
+} as const;
+
 const DECIMAL_FIELDS = new Set([
   "subtotal",
   "totalDiscount",
@@ -48,11 +53,20 @@ function cellText(value: ExcelJS.CellValue): string | null {
 export async function parseInvoiceWorkbook(
   buffer: Buffer,
   extras: { header: string; fieldKey: string; dataType?: string }[] = [],
+  sourceSheetName?: string,
 ): Promise<{ headerError?: string; rows: ParsedImportRow[] }> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
-  const sheet = workbook.worksheets[0];
-  if (!sheet) return { headerError: "The workbook has no worksheet.", rows: [] };
+  const sheet = sourceSheetName ? workbook.getWorksheet(sourceSheetName) : workbook.worksheets[0];
+  if (!sheet) return { headerError: sourceSheetName ? `Missing source sheet: ${sourceSheetName}` : "The workbook has no worksheet.", rows: [] };
+  return parseInvoiceWorksheet(sheet, extras);
+}
+
+/** Parse a selected legacy source sheet without changing the workbook or committing rows. */
+export function parseInvoiceWorksheet(
+  sheet: ExcelJS.Worksheet,
+  extras: { header: string; fieldKey: string; dataType?: string }[] = [],
+): { headerError?: string; rows: ParsedImportRow[] } {
   const headerRow = sheet.getRow(1);
   const columns = new Map<string, number>();
   headerRow.eachCell((cell, col) => {
@@ -101,6 +115,12 @@ export async function stageImport(session: Session, department: "Flowers" | "Eve
   return withTenant(session, () => stageImportInTenant(session, department, fileName, buffer));
 }
 
+/** Stages the named source tab for review; committing remains the existing separate approval step. */
+export async function stageLegacyOsossImport(session: Session, department: "Flowers" | "Events", fileName: string, buffer: Buffer) {
+  if (!hasGrant(session, "import", "commit")) return { ok: false as const, error: "Forbidden" as const };
+  return withTenant(session, () => stageImportInTenant(session, department, fileName, buffer, LEGACY_OSOSS_SHEETS[department]));
+}
+
 async function explicitImportColumns() {
   const mappings = await currentDb()
     .select()
@@ -122,12 +142,13 @@ async function explicitImportColumns() {
   return extras;
 }
 
-async function stageImportInTenant(session: Session, department: "Flowers" | "Events", fileName: string, buffer: Buffer) {
+async function stageImportInTenant(session: Session, department: "Flowers" | "Events", fileName: string, buffer: Buffer, sourceSheetName?: string) {
   const database = currentDb();
   const extras = await explicitImportColumns();
   const parsed = await parseInvoiceWorkbook(
     buffer,
     extras.map((item) => ({ header: item.header, fieldKey: item.field.key, dataType: item.field.dataType })),
+    sourceSheetName,
   );
   for (const row of parsed.rows) {
     for (const item of extras) {
