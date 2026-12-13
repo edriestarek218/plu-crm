@@ -1,5 +1,13 @@
 name: plu
 
+x-whatsapp-intake: &whatsapp-intake
+  EXTRACTION_ONLY_MODE: ${EXTRACTION_ONLY_MODE:-true}
+  WHATSAPP_EXTRACTION_ENABLED: ${WHATSAPP_EXTRACTION_ENABLED:-true}
+  WHATSAPP_ORDER_INTAKE_ENABLED: ${WHATSAPP_ORDER_INTAKE_ENABLED:-true}
+  WHATSAPP_GROK_ENABLED: ${WHATSAPP_GROK_ENABLED:-false}
+  XAI_MODEL: ${XAI_MODEL:-grok-4.7}
+  XAI_API_KEY: ${XAI_API_KEY:-}
+
 services:
   db:
     image: postgres:16
@@ -9,7 +17,7 @@ services:
       POSTGRES_PASSWORD: plu-dev-password
       POSTGRES_DB: plu
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - plu-pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,6 +27,7 @@ services:
       retries: 20
 
   migrate:
+    image: plu-migrate
     build:
       context: ./web
       target: migrate
@@ -29,6 +38,18 @@ services:
       DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
     restart: "no"
 
+  whatsapp-worker:
+    image: plu-migrate
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "--import", "tsx", "src/scripts/worker.ts", "--watch", "--whatsapp-only"]
+    environment:
+      <<: *whatsapp-intake
+      DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
+    init: true
+    restart: unless-stopped
+
   web:
     build:
       context: ./web
@@ -37,20 +58,37 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
+      <<: *whatsapp-intake
       DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
       AUTH_SECRET: dev-only-plu-auth-secret-change-me
       AUTH_COOKIE_SECURE: "false"
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      WHATSAPP_RECEIVE_ENABLED: ${WHATSAPP_RECEIVE_ENABLED:-true}
+      WHATSAPP_MANUAL_REPLY_ENABLED: ${WHATSAPP_MANUAL_REPLY_ENABLED:-false}
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_AUTO_TICKET_ENABLED: ${WHATSAPP_AUTO_TICKET_ENABLED:-true}
+      AI_EXTRACTION_ENABLED: "false"
+      AI_TICKET_POPULATION_ENABLED: "false"
+      AI_AUTO_REPLY_ENABLED: "false"
+      AI_COPILOT_ENABLED: "false"
+      GROQ_ENABLED: "false"
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       WHATSAPP_GRAPH_VERSION: ${WHATSAPP_GRAPH_VERSION:-v21.0}
       WHATSAPP_ORGANIZATION_KEY: ${WHATSAPP_ORGANIZATION_KEY:-plu-dev}
       META_APP_SECRET: ${META_APP_SECRET:-}
       WEBHOOK_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
     ports:
-      - "3200:3000"
+      - "127.0.0.1:3200:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    init: true
+    restart: unless-stopped
 
 volumes:
   plu-pgdata:

@@ -1,15 +1,18 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { sql as pg } from "../db";
 import { channels, communicationIdentities, conversationEvents, conversations, customerActivities, employees, messages } from "../db/schema";
 import { finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withOrganization, withTenant } from "../tenant";
+import { whatsappManualReplyEnabled, whatsappReceiveEnabled } from "./features";
 import { canReplyToConversation, conversationScope, nextConversationNumber } from "./inbox";
+import { processInboundWhatsAppTicket } from "./whatsapp-tickets";
 
 type WebhookMessage = {
   id?: string;
   from?: string;
+  from_user_id?: string;
   timestamp?: string;
   type?: string;
   text?: { body?: string };
@@ -23,7 +26,7 @@ type WebhookStatus = { id?: string; status?: string; errors?: { code?: number; t
 
 type WebhookValue = {
   metadata?: { phone_number_id?: string };
-  contacts?: { wa_id?: string; profile?: { name?: string } }[];
+  contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string } }[];
   messages?: WebhookMessage[];
   statuses?: WebhookStatus[];
 };
@@ -51,6 +54,15 @@ export function whatsappConfigured() {
   return settings.enabled && Boolean(settings.token && settings.phoneNumberId && settings.appSecret && settings.verifyToken);
 }
 
+export function whatsappReceiveReady() {
+  const settings = config();
+  return whatsappReceiveEnabled() && Boolean(settings.phoneNumberId && settings.appSecret && settings.verifyToken);
+}
+
+export function whatsappManualReplyReady() {
+  return whatsappConfigured() && whatsappManualReplyEnabled();
+}
+
 function safeEqual(left: string, right: string) {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
@@ -58,11 +70,11 @@ function safeEqual(left: string, right: string) {
 }
 
 export function verifySubscription(mode: string | null, token: string | null) {
-  return whatsappConfigured() && mode === "subscribe" && safeEqual(token ?? "", config().verifyToken);
+  return whatsappReceiveReady() && mode === "subscribe" && safeEqual(token ?? "", config().verifyToken);
 }
 
 export function verifySignature(rawBody: Buffer, header: string | null) {
-  if (!whatsappConfigured() || !header?.startsWith("sha256=")) return false;
+  if (!whatsappReceiveReady() || !header?.startsWith("sha256=")) return false;
   const expected = `sha256=${createHmac("sha256", config().appSecret).update(rawBody).digest("hex")}`;
   return safeEqual(header, expected);
 }
@@ -91,17 +103,19 @@ async function whatsappChannel() {
   return channel;
 }
 
-async function identityFor(channelId: string, waId: string, profileName: string | undefined) {
-  const label = profileName ? `${profileName} (+${waId})` : `+${waId}`;
+async function identityFor(channelId: string, participantKey: string, profileName: string | undefined, phone: string | undefined) {
+  const label = phone
+    ? profileName ? `${profileName} (+${phone})` : `+${phone}`
+    : profileName ? `${profileName} (WhatsApp)` : `WhatsApp user ${participantKey.slice(-4)}`;
   const [created] = await currentDb().insert(communicationIdentities).values({
     channelId,
-    participantKey: waId,
+    participantKey,
     displayLabel: label,
     matchStatus: "unresolved",
-    sourceNote: "First seen on an incoming WhatsApp message.",
+    sourceNote: phone ? "First seen on an incoming WhatsApp message." : "WhatsApp business-scoped user ID; phone not provided.",
   }).onConflictDoNothing().returning();
   if (created) return created;
-  const [existing] = await currentDb().select().from(communicationIdentities).where(and(eq(communicationIdentities.channelId, channelId), eq(communicationIdentities.participantKey, waId))).limit(1);
+  const [existing] = await currentDb().select().from(communicationIdentities).where(and(eq(communicationIdentities.channelId, channelId), eq(communicationIdentities.participantKey, participantKey))).limit(1);
   if (!existing) throw new Error("The WhatsApp identity could not be stored.");
   return existing;
 }
@@ -129,12 +143,17 @@ async function openConversationFor(organizationId: string, channelId: string, id
 }
 
 async function storeIncoming(organizationId: string, channelId: string, message: WebhookMessage, profileName: string | undefined) {
-  if (!message.id || !message.from) return false;
+  const participantKey = message.from || message.from_user_id;
+  if (!message.id || !participantKey) return false;
+  // The caller's organization transaction holds this lock through customer,
+  // conversation, message, and ticket creation for this sender.
+  await currentDb().execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${organizationId}:${participantKey}`}, 0))`);
   const [duplicate] = await currentDb().select({ id: messages.id }).from(messages).where(eq(messages.externalRef, message.id)).limit(1);
   if (duplicate) return false;
-  const identity = await identityFor(channelId, message.from, profileName);
+  const identity = await identityFor(channelId, participantKey, profileName, message.from);
   const conversation = await openConversationFor(organizationId, channelId, identity);
   const sentAt = message.timestamp ? new Date(Number(message.timestamp) * 1000) : new Date();
+  const body = describeIncoming(message);
   const [created] = await currentDb().insert(messages).values({
     conversationId: conversation.id,
     direction: "in",
@@ -142,8 +161,8 @@ async function storeIncoming(organizationId: string, channelId: string, message:
     externalDelivery: "received",
     externalRef: message.id,
     messageType: message.type ?? "unknown",
-    body: describeIncoming(message),
-    senderLabel: profileName || `+${message.from}`,
+    body,
+    senderLabel: profileName || (message.from ? `+${message.from}` : `WhatsApp user ${participantKey.slice(-4)}`),
     provenance: "Received through the WhatsApp Cloud API.",
     createdAt: sentAt,
   }).onConflictDoNothing().returning();
@@ -153,6 +172,17 @@ async function storeIncoming(organizationId: string, channelId: string, message:
   if (conversation.customerId) {
     await currentDb().insert(customerActivities).values({ customerId: conversation.customerId, kind: "system", eventType: "message.recorded", body: "Incoming WhatsApp message received." });
   }
+  await processInboundWhatsAppTicket({
+    organizationId,
+    conversationId: conversation.id,
+    messageId: created.id,
+    externalRef: message.id,
+    body,
+    messageType: message.type,
+    waId: participantKey,
+    phone: message.from,
+    profileName,
+  });
   return true;
 }
 
@@ -171,6 +201,7 @@ async function applyStatus(status: WebhookStatus) {
 }
 
 export async function receiveWhatsAppWebhook(payload: WhatsAppWebhook) {
+  if (!whatsappReceiveReady()) return { received: 0, statuses: 0 };
   const settings = config();
   const [organization] = await pg<{ id: string | null }[]>`select app_organization_id(${settings.organizationKey}) as id`;
   if (!organization?.id) throw new Error(`Organization "${settings.organizationKey}" was not found. Set WHATSAPP_ORGANIZATION_KEY.`);
@@ -183,9 +214,11 @@ export async function receiveWhatsAppWebhook(payload: WhatsAppWebhook) {
       if (change.field !== "messages" || !value || value.metadata?.phone_number_id !== settings.phoneNumberId) continue;
       await withOrganization(organizationId, async () => {
         const channel = await whatsappChannel();
-        const names = new Map((value.contacts ?? []).map((contact) => [contact.wa_id ?? "", contact.profile?.name]));
+        const names = new Map((value.contacts ?? []).flatMap((contact) =>
+          [contact.wa_id, contact.user_id].filter((id): id is string => Boolean(id)).map((id) => [id, contact.profile?.name] as const),
+        ));
         for (const message of value.messages ?? []) {
-          if (await storeIncoming(organizationId, channel.id, message, names.get(message.from ?? ""))) received += 1;
+          if (await storeIncoming(organizationId, channel.id, message, names.get(message.from || message.from_user_id || ""))) received += 1;
         }
         for (const status of value.statuses ?? []) {
           if (await applyStatus(status)) statuses += 1;
@@ -228,7 +261,7 @@ export async function sendWhatsAppReply(session: Session, input: { conversationI
   const body = input.body.trim();
   if (!body) return { ok: false as const, error: "Enter a message." };
   if (body.length > MAX_TEXT) return { ok: false as const, error: `WhatsApp messages can be at most ${MAX_TEXT} characters.` };
-  if (!whatsappConfigured()) return { ok: false as const, error: "WhatsApp is not configured on this server. Live Meta delivery stays disabled until credentials and WHATSAPP_ENABLED=true are approved." };
+  if (!whatsappManualReplyReady()) return { ok: false as const, error: "WhatsApp manual replies are disabled. Set WHATSAPP_ENABLED=true and WHATSAPP_MANUAL_REPLY_ENABLED=true after approval." };
   const target = await withTenant(session, async () => {
     const visible = await conversationScope(session);
     const [row] = await currentDb().select({
