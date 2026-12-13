@@ -1,7 +1,8 @@
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+ARG NPM_CONFIG_LOGLEVEL=notice
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000
 COPY . .
 
 FROM base AS migrate

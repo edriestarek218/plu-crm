@@ -16,6 +16,12 @@ audit-raw/
 *.sql.gz
 *.dump
 *.bak
+docs/WORKBOOK_DIRECT_AUDIT.json
+docs/finalization/source-profile.json
+docs/backup-schema-*.sql
+agent-tools-*.txt
+# Screenshots captured against the live client database
+docs/crm-finalization-blueprint/screenshots/**/*.png
 
 # Dependencies and build output
 node_modules/
@@ -26,7 +32,7 @@ node_modules/
 out/
 build/
 dist/
-coverage/
+/coverage/
 *.tsbuildinfo
 
 # Test evidence and browser traces
@@ -37,6 +43,7 @@ playwright/.cache/
 
 # Local tooling
 .DS_Store
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

@@ -2,12 +2,12 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
-import { canSeeFinance, canManageStudio, TECHNICAL_ROLE, technicalResource, type Session } from "./access";
+import { canSeeFinance, canSeeOwnerMonthEnd, canSeeOwnerPayroll, canManageStudio, TECHNICAL_ROLE, technicalResource, type Session } from "./access";
 import { db, sql } from "./db";
 import { authSessions, roles, userRoles, users } from "./db/schema";
 
 export type { Session };
-export { canSeeFinance, canManageStudio };
+export { canSeeFinance, canSeeOwnerMonthEnd, canSeeOwnerPayroll, canManageStudio };
 
 type AccessRow = {
   organization_id: string | null;

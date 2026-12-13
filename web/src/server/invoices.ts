@@ -417,24 +417,25 @@ export type InvoiceListQuery = {
 };
 
 export async function invoiceMetrics(session: Session) {
-  if (!canSeeFinance(session)) return null;
+  if (!canSeeFinance(session) || !session.organizationId) return null;
   return withTenant(session, async () => {
     const database = currentDb();
-    const [totals] = await database.select({ count: sql<number>`count(*)::int` }).from(salesInvoices);
+    // Count each ledger row once, including rows without a calculated status.
     const statuses = await database
       .select({
-        label: currentCalculations.resultText,
+        label: status.resultText,
         count: sql<number>`count(*)::int`,
       })
-      .from(currentCalculations)
-      .where(eq(currentCalculations.fieldKey, "exception_status"))
-      .groupBy(currentCalculations.resultText);
+      .from(salesInvoices)
+      .leftJoin(status, and(eq(status.invoiceId, salesInvoices.id), eq(status.fieldKey, "exception_status")))
+      .where(eq(salesInvoices.organizationId, session.organizationId!))
+      .groupBy(status.resultText);
     const [published] = await database
       .select({ count: sql<number>`count(*)::int` })
       .from(formulas)
       .where(eq(formulas.status, "published"));
     return {
-      invoiceCount: Number(totals?.count ?? 0),
+      invoiceCount: statuses.reduce((total, row) => total + Number(row.count), 0),
       publishedFormulas: Number(published?.count ?? 0),
       statuses: statuses.map((row) => ({ label: row.label, count: Number(row.count) })),
     };
@@ -549,8 +550,6 @@ export async function getInvoiceDetail(session: Session, id: string) {
   if (!canSeeFinance(session)) throw new AccessError();
   return withTenant(session, async () => {
   const database = currentDb();
-  const { rows } = await listInvoices(session, {});
-  const match = rows.find((row) => row.invoice.id === id);
   const [stored] = await database.select().from(salesInvoices).where(eq(salesInvoices.id, id)).limit(1);
   if (!stored) return null;
   const seeCosts = hasGrant(session, "finance.costs", "read");
@@ -574,6 +573,12 @@ export async function getInvoiceDetail(session: Session, id: string) {
       inputSnapshot: seeCosts ? row.inputSnapshot : {},
     };
   });
+  const summary = {
+    invoice,
+    duplicateCount: calculations.find((row) => row.fieldKey === "duplicate_count")?.resultNumeric ?? null,
+    calculatedGp: seeGrossProfit ? calculations.find((row) => row.fieldKey === "calculated_gp")?.resultNumeric ?? null : null,
+    exceptionStatus: calculations.find((row) => row.fieldKey === "exception_status")?.resultText ?? null,
+  };
   const activity = (await database
     .select()
     .from(auditEvents)
@@ -584,7 +589,7 @@ export async function getInvoiceDetail(session: Session, id: string) {
     before: seeCosts ? event.before : scrubFinanceAudit(event.before, seeGrossProfit),
     after: seeCosts ? event.after : scrubFinanceAudit(event.after, seeGrossProfit),
   }));
-  return { invoice, calculations, activity, summary: match };
+  return { invoice, calculations, activity, summary };
   });
 }
 

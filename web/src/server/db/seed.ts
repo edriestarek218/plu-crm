@@ -13,6 +13,7 @@ import {
   formulas,
   organizationMemberships,
   pageConfigs,
+  permissionGrants,
   roles,
   salesInvoices,
   userRoles,
@@ -24,6 +25,7 @@ import { referencedFields } from "../formula/parser";
 import { parseFormula } from "../formula/parser";
 import { formulaDependencies } from "./schema";
 import { recalculateAll } from "../invoices";
+import { TENANT_GRANTS } from "../permissions";
 
 const ORIGINAL = {
   "EQ-FIN-DUP-001": '=IF(A2:A3000="","",COUNTIF(A2:A3000,A2:A3000))',
@@ -44,7 +46,11 @@ const ACCOUNTS = [
   ["manager@plu.local", "Manager", "manager-plu-dev", "manager"],
   ["support@plu.local", "Customer Support", "support-plu-dev", "customer_support"],
   ["employee@plu.local", "Employee", "employee-plu-dev", "employee"],
+  ["salesmanager@plu.local", "Sales Manager", "salesmanager-plu-dev", "sales_manager"],
+  ["opsmanager@plu.local", "Operations Manager", "opsmanager-plu-dev", "operations_manager"],
+  ["opsmember@plu.local", "Operations Member", "opsmember-plu-dev", "operations_member"],
   ["admin@plu.local", "Platform Administrator", "admin-plu-dev", "platform_administrator"],
+  ["tech@plu.local", "ScorTech Technical", "tech-plu-dev", "scortech_technical"],
 ] as const;
 
 async function bindDevOrg() {
@@ -74,6 +80,13 @@ async function ensureAccounts(orgId: string) {
     }
     if (role === "platform_administrator") continue;
     await db.insert(organizationMemberships).values({ organizationId: orgId, userId: user.id }).onConflictDoNothing();
+    if (role === "scortech_technical") continue;
+    const grants = TENANT_GRANTS[role];
+    if (grants?.length && roleId[role]) {
+      await db.insert(permissionGrants).values(
+        grants.map(([resource, action]) => ({ organizationId: orgId, roleId: roleId[role], resource, action })),
+      ).onConflictDoNothing();
+    }
     const existingEmployee = await db.select().from(employees).where(eq(employees.userId, user.id)).limit(1);
     if (existingEmployee.length === 0) {
       await db.insert(employees).values({

@@ -507,8 +507,14 @@ it("counts dashboard metrics from the authorized invoice ledger", async () => {
   const accounts = await people();
   const finance = session("finance@test.plu", "finance", accounts["finance@test.plu"].id);
   const sales = session("sales@test.plu", "sales", accounts["sales@test.plu"].id);
+  const before = await invoiceMetrics(finance);
+  await db.insert(salesInvoices).values({ organizationId: devOrg, department: "Flowers", invoiceNumber: "#NO-STATUS-YET", sourceSheet: "test" });
   const metrics = await invoiceMetrics(finance);
-  const stored = await db.select().from(salesInvoices);
-  expect(metrics?.invoiceCount).toBe(stored.length);
+  expect(metrics?.invoiceCount).toBe(before!.invoiceCount + 1);
+  expect(metrics?.invoiceCount).toBe((await listInvoices(finance, {})).total);
+  expect(metrics?.statuses.find(({ label }) => label === null)?.count).toBe((before!.statuses.find(({ label }) => label === null)?.count ?? 0) + 1);
+  for (const { label, count } of metrics!.statuses) {
+    if (label) expect(count).toBe((await listInvoices(finance, { status: label })).total);
+  }
   expect(await invoiceMetrics(sales)).toBeNull();
 });

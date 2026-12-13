@@ -11,7 +11,7 @@ async function actorEmployee(session: Session) {
   return employee ?? null;
 }
 
-async function taskScope(session: Session) {
+export async function taskScope(session: Session) {
   if (hasGrant(session, "crm.tasks", "assign") && hasGrant(session, "crm.leads", "tenant")) return undefined;
   if (hasGrant(session, "crm.leads", "tenant")) return undefined;
   const employee = await actorEmployee(session);
@@ -113,7 +113,7 @@ export async function listTasks(session: Session, query: { view?: string; assign
 
 const PAGE = 25;
 
-async function followUpScope(session: Session) {
+export async function followUpScope(session: Session) {
   if (hasGrant(session, "crm.leads", "tenant")) return undefined;
   const employee = await actorEmployee(session);
   if (!employee) return sql`false`;

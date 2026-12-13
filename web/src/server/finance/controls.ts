@@ -13,6 +13,7 @@ import {
 } from "../db/schema";
 import { CONFLICT, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
+import { approvalEligibility, excludedDispositionSql, syncDuplicateGroups, type Eligibility } from "./duplicates";
 
 const MATERIAL = new Set(["amount", "material_packaging_cost", "actual_delivery_expense", "other_direct_expenses"]);
 
@@ -35,21 +36,41 @@ export function eventVisible(grants: string[], entityType: string) {
 
 export async function syncFinanceExceptions(invoiceIds?: string[]) {
   const database = currentDb();
+  await syncDuplicateGroups(invoiceIds);
   const scope = invoiceIds?.length ? sql`and i.id in (${sql.join(invoiceIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``;
+  // Copies voided or superseded in duplicate resolution leave the exception queue with an explicit note.
+  await database.execute(sql`
+    update finance_exceptions e set
+      status = 'resolved',
+      resolved_at = coalesce(e.resolved_at, now()),
+      resolution_notes = case when e.resolution_notes = '' then 'This copy was voided or superseded in duplicate resolution.' else e.resolution_notes end,
+      record_version = e.record_version + 1
+    from sales_invoices i
+    where e.organization_id = app_current_org()
+      and e.status in ('open', 'reopened')
+      and i.id = e.invoice_id
+      and i.disposition in ('void', 'superseded')
+      ${invoiceIds?.length ? sql`and e.invoice_id in (${sql.join(invoiceIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``}
+  `);
   await database.execute(sql`
     with rules as (
       select i.id as invoice_id, i.organization_id, rule.category, rule.source_rule
       from sales_invoices i
       left join current_calculations dup on dup.invoice_id = i.id and dup.field_key = 'duplicate_count'
       left join current_calculations gp on gp.invoice_id = i.id and gp.field_key = 'calculated_gp'
+      left join reconciliation_cases rc on rc.sales_invoice_id = i.id and rc.organization_id = i.organization_id
+      left join invoice_duplicate_groups g on g.organization_id = i.organization_id and g.department = i.department and g.invoice_number = i.invoice_number
       join lateral (
         values
-          ('duplicate_invoice', 'EQ-FIN-DUP-001', dup.result_numeric > 1),
+          ('duplicate_invoice', 'EQ-FIN-DUP-001', dup.result_numeric > 1 and coalesce(g.status, 'unresolved') <> 'resolved'),
           ('missing_lead_id', 'EQ-FIN-STATUS-001', i.lead_id is null or btrim(i.lead_id) = ''),
           ('incomplete_costs', 'EQ-FIN-GP-001', i.amount is null or i.material_packaging_cost is null or i.actual_delivery_expense is null or i.other_direct_expenses is null),
-          ('negative_gross_profit', 'EQ-FIN-GP-001', gp.result_numeric < 0)
+          ('negative_gross_profit', 'EQ-FIN-GP-001', gp.result_numeric < 0),
+          ('lead_id_mismatch', 'RECON-LEAD', rc.state = 'lead_mismatch'),
+          ('revenue_mismatch', 'RECON-AMOUNT', rc.state = 'amount_mismatch')
       ) as rule(category, source_rule, active) on rule.active
       where i.organization_id = app_current_org()
+        and i.disposition not in ('void', 'superseded')
       ${scope}
     )
     insert into finance_exceptions (organization_id, invoice_id, category, severity, source_rule, status, detected_at)
@@ -63,6 +84,24 @@ export async function syncFinanceExceptions(invoiceIds?: string[]) {
       resolved_at = case when finance_exceptions.status = 'resolved' then null else finance_exceptions.resolved_at end,
       record_version = finance_exceptions.record_version + case when finance_exceptions.status = 'resolved' then 1 else 0 end
   `);
+
+  // Missing Ossos invoices: expected rows with no match (invoice_id stays null; uniqueness is expected_invoice_id + category)
+  await database.execute(sql`
+    insert into finance_exceptions (organization_id, invoice_id, expected_invoice_id, category, severity, source_rule, status, detected_at)
+    select e.organization_id, null, e.id, 'missing_ososs_invoice', 'review', 'RECON-MISSING', 'open', now()
+    from expected_invoices e
+    join reconciliation_cases rc on rc.expected_invoice_id = e.id and rc.organization_id = e.organization_id
+    where e.organization_id = app_current_org()
+      and rc.state = 'missing'
+      and not exists (
+        select 1 from finance_exceptions x
+        where x.organization_id = e.organization_id
+          and x.expected_invoice_id = e.id
+          and x.category = 'missing_ososs_invoice'
+          and x.status in ('open', 'reopened')
+      )
+  `);
+
   await database.execute(sql`
     update finance_exceptions e set
       status = 'resolved',
@@ -77,12 +116,33 @@ export async function syncFinanceExceptions(invoiceIds?: string[]) {
         select 1 from sales_invoices i
         left join current_calculations dup on dup.invoice_id = i.id and dup.field_key = 'duplicate_count'
         left join current_calculations gp on gp.invoice_id = i.id and gp.field_key = 'calculated_gp'
-        where i.id = e.invoice_id and (
-          (e.category = 'duplicate_invoice' and dup.result_numeric > 1)
+        left join reconciliation_cases rc on rc.sales_invoice_id = i.id and rc.organization_id = i.organization_id
+        left join invoice_duplicate_groups g on g.organization_id = i.organization_id and g.department = i.department and g.invoice_number = i.invoice_number
+        where i.id = e.invoice_id and i.disposition not in ('void', 'superseded') and (
+          (e.category = 'duplicate_invoice' and dup.result_numeric > 1 and coalesce(g.status, 'unresolved') <> 'resolved')
           or (e.category = 'missing_lead_id' and (i.lead_id is null or btrim(i.lead_id) = ''))
           or (e.category = 'incomplete_costs' and (i.amount is null or i.material_packaging_cost is null or i.actual_delivery_expense is null or i.other_direct_expenses is null))
           or (e.category = 'negative_gross_profit' and gp.result_numeric < 0)
+          or (e.category = 'lead_id_mismatch' and rc.state = 'lead_mismatch')
+          or (e.category = 'revenue_mismatch' and rc.state = 'amount_mismatch')
         )
+      )
+  `);
+
+  await database.execute(sql`
+    update finance_exceptions e set
+      status = 'resolved',
+      resolved_at = coalesce(e.resolved_at, now()),
+      resolution_notes = case when e.resolution_notes = '' then 'The expected invoice now has a match.' else e.resolution_notes end,
+      record_version = e.record_version + 1
+    where e.organization_id = app_current_org()
+      and e.status in ('open', 'reopened')
+      and e.category = 'missing_ososs_invoice'
+      and e.expected_invoice_id is not null
+      and not exists (
+        select 1 from reconciliation_cases rc
+        where rc.expected_invoice_id = e.expected_invoice_id
+          and rc.state = 'missing'
       )
   `);
 }
@@ -151,14 +211,21 @@ async function snapshotFor(invoiceId: string) {
   return { invoice, calculations };
 }
 
-function financiallyComplete(invoice: typeof salesInvoices.$inferSelect, calculations: { fieldKey: string; resultNumeric: string | null; resultText: string | null; formulaVersionId: string }[]) {
-  const duplicate = calculations.find((row) => row.fieldKey === "duplicate_count");
+/**
+ * Approval gate. The published EQ-FIN-DUP-001 count is the source-level duplicate signal; the separate approval-eligibility
+ * calculation (`approvalEligibility`) decides whether this copy may be approved: void/superseded copies never, copies in an
+ * unresolved duplicate group never, the single valid copy of a resolved group yes.
+ */
+export function financiallyComplete(
+  invoice: typeof salesInvoices.$inferSelect,
+  calculations: { fieldKey: string; resultNumeric: string | null; resultText: string | null; formulaVersionId: string }[],
+  eligibility: Eligibility,
+) {
   const gp = calculations.find((row) => row.fieldKey === "calculated_gp");
   const missing = [invoice.amount, invoice.materialPackagingCost, invoice.actualDeliveryExpense, invoice.otherDirectExpenses].some((value) => value === null);
-  const duplicateCount = duplicate?.resultNumeric === null || duplicate?.resultNumeric === undefined ? null : Number(duplicate.resultNumeric);
+  if (!eligibility.eligible) return { ok: false as const, error: eligibility.reason };
   if (!invoice.invoiceNumber || !invoice.leadId?.trim()) return { ok: false as const, error: "Invoice number and lead id are required before finance approval." };
   if (missing || !gp || gp.resultNumeric === null) return { ok: false as const, error: "Gross profit is incomplete. Missing costs stay blank and this invoice cannot be approved." };
-  if (duplicateCount !== null && duplicateCount > 1) return { ok: false as const, error: "A duplicate invoice reference cannot be approved until the duplicate exception is resolved." };
   return { ok: true as const, negative: Number(gp.resultNumeric) < 0, versions: Object.fromEntries(calculations.map((row) => [row.fieldKey, row.formulaVersionId])) };
 }
 
@@ -180,8 +247,12 @@ export async function reviewInvoice(
     const { invoice, calculations } = await snapshotFor(input.invoiceId);
     if (!invoice) return { ok: false as const, error: "Invoice was not found." };
     if (invoice.recordVersion !== input.expectedVersion) return { ok: false as const, conflict: true, error: CONFLICT };
+    const eligibility = await approvalEligibility(invoice);
+    if (input.action !== "rejected" && (eligibility.disposition === "void" || eligibility.disposition === "superseded")) {
+      return { ok: false as const, error: eligibility.reason };
+    }
     if (input.action === "approved") {
-      const ready = financiallyComplete(invoice, calculations);
+      const ready = financiallyComplete(invoice, calculations, eligibility);
       if (!ready.ok) return ready;
       if (ready.negative && !input.notes?.trim()) return { ok: false as const, error: "A negative gross profit needs a finance note before explicit approval." };
     }
@@ -209,7 +280,11 @@ export async function reviewInvoice(
         invoice_number: invoice.invoiceNumber,
         department: invoice.department,
       },
-      resultSnapshot: Object.fromEntries(calculations.map((row) => [row.fieldKey, row.resultNumeric ?? row.resultText])),
+      resultSnapshot: {
+        ...Object.fromEntries(calculations.map((row) => [row.fieldKey, row.resultNumeric ?? row.resultText])),
+        effective_duplicate_count: eligibility.effectiveDuplicateCount,
+        disposition: eligibility.disposition,
+      },
       reportingPeriod: null,
       idempotencyKey: input.idempotencyKey?.trim() ?? "",
     }).returning();
@@ -238,10 +313,30 @@ export async function listExceptions(session: Session, query: { status?: string;
   if (!hasGrant(session, "finance.exceptions", "read")) return null;
   return withTenant(session, async () => {
     const filters = [];
-    if (query.status) filters.push(eq(financeExceptions.status, query.status));
+    if (query.status === "open") filters.push(sql`${financeExceptions.status} in ('open', 'reopened')`);
+    else if (query.status) filters.push(eq(financeExceptions.status, query.status));
     if (query.category) filters.push(eq(financeExceptions.category, query.category));
-    const rows = await currentDb().select().from(financeExceptions).where(filters.length ? and(...filters) : undefined).orderBy(desc(financeExceptions.detectedAt)).limit(200);
-    return rows;
+    const rows = await currentDb()
+      .select({
+        exception: financeExceptions,
+        invoiceNumber: salesInvoices.invoiceNumber,
+        department: salesInvoices.department,
+        leadId: salesInvoices.leadId,
+        expectedReference: expectedInvoices.expectedReference,
+      })
+      .from(financeExceptions)
+      .leftJoin(salesInvoices, eq(salesInvoices.id, financeExceptions.invoiceId))
+      .leftJoin(expectedInvoices, eq(expectedInvoices.id, financeExceptions.expectedInvoiceId))
+      .where(filters.length ? and(...filters) : undefined)
+      .orderBy(desc(financeExceptions.detectedAt))
+      .limit(200);
+    return rows.map((row) => ({
+      ...row.exception,
+      invoiceNumber: row.invoiceNumber,
+      department: row.department,
+      leadId: row.leadId,
+      expectedReference: row.expectedReference,
+    }));
   });
 }
 
@@ -283,12 +378,34 @@ export async function assignException(session: Session, id: string, expectedVers
   });
 }
 
+function normalizeInvoiceRef(value: string | null | undefined) {
+  return String(value ?? "")
+    .trim()
+    .replace(/^#/, "")
+    .toUpperCase();
+}
+
+function normalizeLeadRef(value: string | null | undefined) {
+  return String(value ?? "")
+    .trim()
+    .toUpperCase();
+}
+
 export async function rebuildReconciliation(session: Session) {
   if (!hasGrant(session, "finance.reconciliation", "write") && !hasGrant(session, "finance.reconciliation", "read")) return { ok: false as const, error: "Forbidden" };
   return withTenant(session, async () => {
-    const expected = await currentDb().select().from(expectedInvoices);
+    const database = currentDb();
+    const expected = await database.select().from(expectedInvoices);
+    const invoices = await database.select().from(salesInvoices);
+    const byDeptRef = new Map<string, typeof invoices>();
+    for (const invoice of invoices) {
+      const key = `${invoice.department}|${normalizeInvoiceRef(invoice.invoiceNumber)}`;
+      const bucket = byDeptRef.get(key) ?? [];
+      bucket.push(invoice);
+      byDeptRef.set(key, bucket);
+    }
     for (const row of expected) {
-      const matches = await currentDb().select().from(salesInvoices).where(and(eq(salesInvoices.department, row.department), eq(salesInvoices.invoiceNumber, row.expectedReference)));
+      const matches = byDeptRef.get(`${row.department}|${normalizeInvoiceRef(row.expectedReference)}`) ?? [];
       let state = "missing";
       let salesInvoiceId: string | null = null;
       let importedAmount: string | null = null;
@@ -296,13 +413,18 @@ export async function rebuildReconciliation(session: Session) {
       else if (matches.length === 1) {
         salesInvoiceId = matches[0].id;
         importedAmount = matches[0].amount;
+        const expectedLead = normalizeLeadRef(row.leadReference);
+        const importedLead = normalizeLeadRef(matches[0].leadId);
+        const leadsDiffer = Boolean(expectedLead && importedLead && expectedLead !== importedLead);
         const amountsDiffer = row.expectedAmount !== null && matches[0].amount !== null && row.expectedAmount !== matches[0].amount;
-        state = amountsDiffer ? "amount_mismatch" : "matched";
+        if (leadsDiffer) state = "lead_mismatch";
+        else if (amountsDiffer) state = "amount_mismatch";
+        else state = "matched";
       }
-      const [existing] = await currentDb().select().from(reconciliationCases).where(eq(reconciliationCases.expectedInvoiceId, row.id)).limit(1);
+      const [existing] = await database.select().from(reconciliationCases).where(eq(reconciliationCases.expectedInvoiceId, row.id)).limit(1);
       if (existing?.state === "resolved") continue;
       if (existing) {
-        await currentDb().update(reconciliationCases).set({
+        await database.update(reconciliationCases).set({
           state,
           matchCount: matches.length,
           salesInvoiceId,
@@ -312,7 +434,7 @@ export async function rebuildReconciliation(session: Session) {
           recordVersion: sql`${reconciliationCases.recordVersion} + 1`,
         }).where(eq(reconciliationCases.id, existing.id));
       } else {
-        await currentDb().insert(reconciliationCases).values({
+        await database.insert(reconciliationCases).values({
           expectedInvoiceId: row.id,
           salesInvoiceId,
           state,
@@ -322,16 +444,11 @@ export async function rebuildReconciliation(session: Session) {
         });
       }
     }
-    const unmatched = await currentDb().select({ id: salesInvoices.id }).from(salesInvoices).where(sql`
-      not exists (
-        select 1 from expected_invoices e
-        where e.organization_id = sales_invoices.organization_id
-          and e.department = sales_invoices.department
-          and e.expected_reference = sales_invoices.invoice_number
-      )
-    `);
+    const expectedKeys = new Set(expected.map((row) => `${row.department}|${normalizeInvoiceRef(row.expectedReference)}`));
+    const unmatchedInvoices = invoices.filter((invoice) => !expectedKeys.has(`${invoice.department}|${normalizeInvoiceRef(invoice.invoiceNumber)}`));
+    await syncFinanceExceptions();
     await noteChange("reconciliation", session.organizationId!, "rebuilt", expected.length);
-    return { ok: true as const, expected: expected.length, unmatchedInvoices: unmatched.length };
+    return { ok: true as const, expected: expected.length, unmatchedInvoices: unmatchedInvoices.length };
   });
 }
 
@@ -396,19 +513,62 @@ export async function financeOverview(session: Session) {
   return withTenant(session, async () => {
     const database = currentDb();
     const [invoices] = await database.select({ n: sql<number>`count(*)::int` }).from(salesInvoices);
+    const [flowers] = await database.select({ n: sql<number>`count(*)::int` }).from(salesInvoices).where(eq(salesInvoices.department, "Flowers"));
+    const [events] = await database.select({ n: sql<number>`count(*)::int` }).from(salesInvoices).where(eq(salesInvoices.department, "Events"));
     const [chocolateLines] = await database.select({ n: sql<number>`count(*)::int` }).from(chocolateSalesLines);
     const [expected] = await database.select({ n: sql<number>`count(*)::int` }).from(expectedInvoices);
+    const [missingExpected] = await database
+      .select({ n: sql<number>`count(*)::int` })
+      .from(reconciliationCases)
+      .where(eq(reconciliationCases.state, "missing"));
     const [openExceptions] = await database.select({ n: sql<number>`count(*)::int` }).from(financeExceptions).where(sql`${financeExceptions.status} in ('open', 'reopened')`);
     const [openReconciliation] = await database.select({ n: sql<number>`count(*)::int` }).from(reconciliationCases).where(sql`${reconciliationCases.state} <> 'resolved'`);
-    const [approved] = await database.select({ n: sql<number>`count(*)::int` }).from(salesInvoices).where(eq(salesInvoices.reviewState, "approved"));
+    const [pendingApprovals] = await database
+      .select({ n: sql<number>`count(*)::int` })
+      .from(salesInvoices)
+      .where(and(sql`${salesInvoices.reviewState} in ('awaiting_finance_review', 'review_completed')`, excludedDispositionSql));
+    const [approved] = await database.select({ n: sql<number>`count(*)::int` }).from(salesInvoices).where(and(eq(salesInvoices.reviewState, "approved"), excludedDispositionSql));
+    const [duplicateGroups] = await database.execute<{ open: number; resolved: number; excluded: number }>(sql`
+      select (count(*) filter (where status <> 'resolved'))::int as open, (count(*) filter (where status = 'resolved'))::int as resolved,
+             (select count(*) from sales_invoices where organization_id = app_current_org() and disposition in ('void', 'superseded'))::int as excluded
+      from invoice_duplicate_groups where organization_id = app_current_org()
+    `);
     return {
+      openDuplicateGroups: duplicateGroups?.open ?? 0,
+      resolvedDuplicateGroups: duplicateGroups?.resolved ?? 0,
+      excludedCopies: duplicateGroups?.excluded ?? 0,
       invoices: invoices?.n ?? 0,
+      flowers: flowers?.n ?? 0,
+      events: events?.n ?? 0,
       chocolateLines: chocolateLines?.n ?? 0,
       expectedInvoices: expected?.n ?? 0,
+      missingExpected: missingExpected?.n ?? 0,
       openExceptions: openExceptions?.n ?? 0,
       openReconciliation: openReconciliation?.n ?? 0,
+      pendingApprovals: pendingApprovals?.n ?? 0,
       approved: approved?.n ?? 0,
     };
+  });
+}
+
+export async function listReconciliationDetailed(session: Session, query: { state?: string } = {}) {
+  if (!hasGrant(session, "finance.reconciliation", "read")) return null;
+  return withTenant(session, async () => {
+    const filters = [];
+    if (query.state) filters.push(eq(reconciliationCases.state, query.state));
+    const rows = await currentDb()
+      .select({
+        case: reconciliationCases,
+        expected: expectedInvoices,
+        invoice: salesInvoices,
+      })
+      .from(reconciliationCases)
+      .innerJoin(expectedInvoices, eq(expectedInvoices.id, reconciliationCases.expectedInvoiceId))
+      .leftJoin(salesInvoices, eq(salesInvoices.id, reconciliationCases.salesInvoiceId))
+      .where(filters.length ? and(...filters) : undefined)
+      .orderBy(desc(reconciliationCases.updatedAt))
+      .limit(300);
+    return rows;
   });
 }
 

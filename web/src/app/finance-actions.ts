@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
 import { assignException, rebuildReconciliation, resolveException, resolveReconciliation, reviewInvoice } from "@/server/finance/controls";
+import { noteDuplicateGroup, reopenDuplicateGroup, resolveDuplicateGroup, type ResolutionDecision } from "@/server/finance/duplicates";
 import { enqueueJob } from "@/server/jobs/queue";
 import { consumeRate } from "@/server/ops/rate";
 
@@ -59,6 +60,55 @@ export async function rebuildReconciliationAction() {
     if (!direct.ok) redirect(`/finance/reconciliation?error=${encodeURIComponent(direct.error)}`);
   }
   redirect("/finance/reconciliation?saved=1");
+}
+
+function duplicatesHref(groupId: string, query: string) {
+  return `/finance/exceptions/duplicates?${query}#group-${groupId}`;
+}
+
+export async function resolveDuplicateGroupAction(formData: FormData) {
+  const session = await requireUser();
+  const groupId = String(formData.get("groupId") ?? "");
+  const decisions: ResolutionDecision[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("decision:")) continue;
+    const disposition = String(value);
+    if (disposition !== "valid" && disposition !== "superseded" && disposition !== "void") continue;
+    decisions.push({ invoiceId: key.slice("decision:".length), disposition });
+  }
+  const result = await resolveDuplicateGroup(session, {
+    groupId,
+    expectedVersion: Number(formData.get("expectedVersion") ?? ""),
+    decisions,
+    reason: String(formData.get("reason") ?? ""),
+    evidence: String(formData.get("evidence") ?? ""),
+  });
+  if (!result.ok) redirect(duplicatesHref(groupId, `error=${encodeURIComponent(result.error)}`));
+  redirect(duplicatesHref(groupId, "saved=resolved"));
+}
+
+export async function noteDuplicateGroupAction(formData: FormData) {
+  const session = await requireUser();
+  const groupId = String(formData.get("groupId") ?? "");
+  const result = await noteDuplicateGroup(session, {
+    groupId,
+    expectedVersion: Number(formData.get("expectedVersion") ?? ""),
+    note: String(formData.get("note") ?? ""),
+  });
+  if (!result.ok) redirect(duplicatesHref(groupId, `error=${encodeURIComponent(result.error)}`));
+  redirect(duplicatesHref(groupId, "saved=note"));
+}
+
+export async function reopenDuplicateGroupAction(formData: FormData) {
+  const session = await requireUser();
+  const groupId = String(formData.get("groupId") ?? "");
+  const result = await reopenDuplicateGroup(session, {
+    groupId,
+    expectedVersion: Number(formData.get("expectedVersion") ?? ""),
+    reason: String(formData.get("reason") ?? ""),
+  });
+  if (!result.ok) redirect(duplicatesHref(groupId, `error=${encodeURIComponent(result.error)}`));
+  redirect(duplicatesHref(groupId, "saved=reopened"));
 }
 
 export async function resolveReconciliationAction(formData: FormData) {

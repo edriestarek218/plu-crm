@@ -23,6 +23,7 @@ import { changeFieldDataType, createDataset, createField, moveField, saveInvoice
 import { ROLE_CODES } from "@/lib/field-types";
 import { getSession } from "@/server/auth";
 import { blocked, clearFailures, recordFailure } from "@/server/ops/limits";
+import { landingFor } from "@/server/permissions";
 
 async function requireUser() {
   const session = await getSession();
@@ -42,7 +43,7 @@ export async function loginAction(formData: FormData) {
   }
   clearFailures(bucket);
   await setSession(session);
-  redirect("/");
+  redirect(session.mustChangePassword ? "/account/password" : landingFor(session.roles));
 }
 
 export async function changePasswordAction(formData: FormData) {
@@ -82,10 +83,17 @@ export async function saveCostsAction(formData: FormData) {
   const session = await requireUser();
   if (!canSeeFinance(session)) redirect("/denied");
   const id = String(formData.get("invoiceId"));
+  const returnTo = String(formData.get("returnTo") ?? "").startsWith("/finance/")
+    ? String(formData.get("returnTo"))
+    : `/finance/invoices?invoice=${id}`;
+  const fail = (message: string) => {
+    const sep = returnTo.includes("?") ? "&" : "?";
+    redirect(`${returnTo}${sep}error=${encodeURIComponent(message)}`);
+  };
   const actual = parseDecimalInput(String(formData.get("actualDeliveryExpense") ?? ""));
   const other = parseDecimalInput(String(formData.get("otherDirectExpenses") ?? ""));
-  if (!actual.ok) redirect(`/finance/invoices?invoice=${id}&error=${encodeURIComponent(actual.error)}`);
-  if (!other.ok) redirect(`/finance/invoices?invoice=${id}&error=${encodeURIComponent(other.error)}`);
+  if (!actual.ok) fail(actual.error);
+  if (!other.ok) fail(other.error);
   const entries = new Map<string, string[]>();
   for (const [key, value] of formData.entries()) {
     if (!key.startsWith("value:") || typeof value !== "string") continue;
@@ -100,7 +108,8 @@ export async function saveCostsAction(formData: FormData) {
   if (custom.length) {
     const saved = await saveInvoiceFieldValues(session, id, custom);
     if (!saved.ok) {
-      redirect(saved.error === "Forbidden" ? "/denied" : `/finance/invoices?invoice=${id}&error=${encodeURIComponent(saved.error)}`);
+      if (saved.error === "Forbidden") redirect("/denied");
+      fail(saved.error);
     }
   }
   const result = await updateManualCosts(session, id, {
@@ -109,9 +118,11 @@ export async function saveCostsAction(formData: FormData) {
     expectedVersion: Number(formData.get("expectedVersion") ?? ""),
   });
   if (!result.ok) {
-    redirect(result.error === "Forbidden" ? "/denied" : `/finance/invoices?invoice=${id}&error=${encodeURIComponent(result.error)}`);
+    if (result.error === "Forbidden") redirect("/denied");
+    fail(result.error);
   }
-  redirect(`/finance/invoices?invoice=${id}&saved=1`);
+  const sep = returnTo.includes("?") ? "&" : "?";
+  redirect(`${returnTo}${sep}saved=1`);
 }
 
 export async function importAction(formData: FormData) {

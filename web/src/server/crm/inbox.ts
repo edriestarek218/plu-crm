@@ -19,6 +19,7 @@ import {
   notifications,
 } from "../db/schema";
 import { finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
+import { aiHandlingModesEnabled } from "./features";
 import { currentDb, withTenant } from "../tenant";
 
 const PAGE = 25;
@@ -207,12 +208,12 @@ export async function listInbox(session: Session, query: { q?: string; view?: st
     }
     const where = filters.length ? and(...filters) : undefined;
     const page = Math.max(1, query.page ?? 1);
-    const rows = await currentDb().select({ conversation: conversations, customerName: customers.displayName, channelName: channels.name, connectionState: channels.connectionState })
+    const rows = await currentDb().select({ conversation: conversations, customerName: customers.displayName, channelName: channels.name, channelKey: channels.key, connectionState: channels.connectionState })
       .from(conversations)
       .leftJoin(customers, eq(customers.id, conversations.customerId))
       .innerJoin(channels, eq(channels.id, conversations.channelId))
       .where(where)
-      .orderBy(desc(conversations.lastActivityAt))
+      .orderBy(desc(conversations.lastActivityAt), desc(conversations.id))
       .limit(PAGE)
       .offset((page - 1) * PAGE);
     const [count] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(conversations).leftJoin(customers, eq(customers.id, conversations.customerId)).where(where);
@@ -240,7 +241,7 @@ export async function listInbox(session: Session, query: { q?: string; view?: st
           and recording_state = 'recorded' and direction <> 'internal'
         order by conversation_id, created_at desc
       `);
-      const previewRows = "rows" in latest ? latest.rows as { conversation_id: string; body: string }[] : [];
+      const previewRows = (Array.isArray(latest) ? latest : (latest as { rows?: unknown[] }).rows ?? []) as { conversation_id: string; body: string }[];
       for (const row of previewRows) previews.set(row.conversation_id, String(row.body).slice(0, 80));
     }
     let listed = rows;
@@ -455,7 +456,7 @@ export async function setHandlingMode(session: Session, id: string, mode: string
   if (!hasGrant(session, "crm.conversations", "assign") && !hasGrant(session, "crm.conversations", "tenant")) {
     return { ok: false as const, error: "Forbidden" };
   }
-  const allowed = ["unassigned", "ai_handling", "human_handling", "ai_copilot"];
+  const allowed = aiHandlingModesEnabled() ? ["unassigned", "ai_handling", "human_handling", "ai_copilot"] : ["unassigned", "human_handling"];
   if (!allowed.includes(mode)) return { ok: false as const, error: "That handling mode is not available." };
   return withTenant(session, async () => {
     const visible = await conversationScope(session);

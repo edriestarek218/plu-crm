@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -100,6 +102,7 @@ export const employees = pgTable("employees", {
   displayName: text("display_name").notNull(),
   confidential: boolean("confidential").notNull().default(false),
   teamId: uuid("team_id"),
+  managerEmployeeId: uuid("manager_employee_id"),
 });
 
 const tenantColumn = () => uuid("organization_id").notNull().default(sql`app_current_org()`);
@@ -404,6 +407,16 @@ export const salesInvoices = pgTable("sales_invoices", {
   reviewState: text("review_state").notNull().default("awaiting_finance_review"),
   periodAssignment: text("period_assignment").notNull().default("pending_approval"),
   reportingPeriod: text("reporting_period"),
+  /** Duplicate resolution: active (default), valid, superseded or void. Void and superseded copies never enter verified totals. */
+  disposition: text("disposition").notNull().default("active"),
+  dispositionReason: text("disposition_reason").notNull().default(""),
+  dispositionEvidence: text("disposition_evidence").notNull().default(""),
+  dispositionBy: uuid("disposition_by").references(() => users.id),
+  dispositionAt: timestamp("disposition_at", { withTimezone: true }),
+  supersededByInvoiceId: uuid("superseded_by_invoice_id"),
+  /** Hash of the imported source columns; import matching uses it instead of the sheet row. */
+  sourceFingerprint: text("source_fingerprint"),
+  sourceImportedAt: timestamp("source_imported_at", { withTimezone: true }),
   recordVersion: integer("record_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1066,7 +1079,61 @@ export const messages = pgTable("messages", {
   provenance: text("provenance").notNull().default(""),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+  // WhatsApp's provider timestamps have second precision. The receipt sequence breaks same-second ties.
+  receiptSequence: bigint("receipt_sequence", { mode: "number" }).default(sql`nextval('message_receipt_sequence')`),
+}, (table) => [
+  uniqueIndex("messages_id_org_conversation").on(table.id, table.organizationId, table.conversationId),
+]);
+
+export const whatsappOrderRequests = pgTable("whatsapp_order_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  conversationId: uuid("conversation_id").notNull(),
+  sourceMessageId: uuid("source_message_id").notNull(),
+  latestMessageId: uuid("latest_message_id").notNull(),
+  closedThroughMessageId: uuid("closed_through_message_id"),
+  customerId: uuid("customer_id"),
+  status: text("status", { enum: ["requested", "reviewed", "closed"] }).notNull().default("requested"),
+  department: text("department", { enum: ["Flowers", "Events", "Other"] }),
+  customerKind: text("customer_kind", { enum: ["business", "individual", "unknown"] }).notNull().default("unknown"),
+  requestedProduct: text("requested_product"),
+  quantity: text("quantity"),
+  deliveryDate: text("delivery_date"),
+  city: text("city"),
+  budget: text("budget"),
+  budgetCurrency: text("budget_currency"),
+  summary: text("summary"),
+  requirements: text("requirements"),
+  adapterKey: text("adapter_key").notNull(),
+  reviewedDepartment: text("reviewed_department", { enum: ["Flowers", "Events", "Other"] }),
+  reviewedCustomerKind: text("reviewed_customer_kind", { enum: ["business", "individual", "unknown"] }),
+  reviewedProductReference: text("reviewed_product_reference"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("whatsapp_requests_open_conversation").on(table.organizationId, table.conversationId).where(sql`${table.status} = 'requested'`),
+  uniqueIndex("whatsapp_requests_source_message").on(table.organizationId, table.sourceMessageId),
+  index("whatsapp_requests_org_updated").on(table.organizationId, table.updatedAt, table.id),
+  index("whatsapp_requests_conversation_closed").on(table.organizationId, table.conversationId, table.closedAt),
+  foreignKey({ name: "whatsapp_requests_conversation_fk", columns: [table.conversationId, table.organizationId], foreignColumns: [conversations.id, conversations.organizationId] }),
+  foreignKey({ name: "whatsapp_requests_customer_fk", columns: [table.customerId, table.organizationId], foreignColumns: [customers.id, customers.organizationId] }),
+  foreignKey({ name: "whatsapp_requests_source_fk", columns: [table.sourceMessageId, table.organizationId, table.conversationId], foreignColumns: [messages.id, messages.organizationId, messages.conversationId] }),
+  foreignKey({ name: "whatsapp_requests_latest_fk", columns: [table.latestMessageId, table.organizationId, table.conversationId], foreignColumns: [messages.id, messages.organizationId, messages.conversationId] }),
+  foreignKey({ name: "whatsapp_requests_fence_fk", columns: [table.closedThroughMessageId, table.organizationId, table.conversationId], foreignColumns: [messages.id, messages.organizationId, messages.conversationId] }),
+  check("whatsapp_requests_department_ck", sql`${table.department} in ('Flowers', 'Events', 'Other') and ${table.reviewedDepartment} in ('Flowers', 'Events', 'Other')`),
+  check("whatsapp_requests_kind_ck", sql`${table.customerKind} in ('business', 'individual', 'unknown') and ${table.reviewedCustomerKind} in ('business', 'individual', 'unknown')`),
+  check("whatsapp_requests_lifecycle_ck", sql`
+    (${table.status} = 'requested' and ${table.closedAt} is null and ${table.closedThroughMessageId} is null and ${table.reviewedBy} is null
+      and ${table.reviewedDepartment} is null and ${table.reviewedCustomerKind} is null and ${table.reviewedProductReference} is null)
+    or (${table.status} in ('reviewed', 'closed') and ${table.closedAt} is not null and ${table.closedThroughMessageId} is not null and ${table.reviewedBy} is not null
+      and ((${table.status} = 'reviewed' and ${table.reviewedDepartment} is not null and ${table.reviewedCustomerKind} is not null
+        and ${table.reviewedProductReference} is not null and btrim(${table.reviewedProductReference}) <> '')
+        or (${table.status} = 'closed' and ${table.reviewedDepartment} is null and ${table.reviewedCustomerKind} is null and ${table.reviewedProductReference} is null)))
+  `),
+]);
 
 /** Pending AI generations. Invalidated when ownershipVersion no longer matches. */
 export const aiDispatchJobs = pgTable("ai_dispatch_jobs", {
@@ -1154,9 +1221,43 @@ export const tickets = pgTable("tickets", {
   reopenReason: text("reopen_reason").notNull().default(""),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   assignmentVersion: integer("assignment_version").notNull().default(1),
+  requirementsJson: jsonb("requirements_json").$type<Record<string, string>>().notNull().default({}),
+  missingFieldsJson: jsonb("missing_fields_json").$type<string[]>().notNull().default([]),
+  extractionStatus: text("extraction_status").notNull().default("none"),
+  lastExtractionAt: timestamp("last_extraction_at", { withTimezone: true }),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ticketFieldProvenance = pgTable("ticket_field_provenance", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  ticketId: uuid("ticket_id").notNull(),
+  fieldKey: text("field_key").notNull(),
+  fieldValue: text("field_value").notNull().default(""),
+  sourceKind: text("source_kind").notNull().default("ai"),
+  confirmedByHuman: boolean("confirmed_by_human").notNull().default(false),
+  messageId: uuid("message_id"),
+  extractionJobId: uuid("extraction_job_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ticketExtractionJobs = pgTable("ticket_extraction_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn(),
+  conversationId: uuid("conversation_id").notNull(),
+  ticketId: uuid("ticket_id"),
+  messageId: uuid("message_id").notNull(),
+  externalMessageRef: text("external_message_ref").notNull().default(""),
+  adapterKey: text("adapter_key").notNull().default("fake"),
+  status: text("status").notNull().default("pending"),
+  requestFingerprint: text("request_fingerprint").notNull(),
+  extractedJson: jsonb("extracted_json").$type<Record<string, string>>().notNull().default({}),
+  missingFieldsJson: jsonb("missing_fields_json").$type<string[]>().notNull().default([]),
+  errorText: text("error_text").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
 });
 
 export const ticketConversationLinks = pgTable("ticket_conversation_links", {
@@ -1218,6 +1319,8 @@ export const chocolateSalesLines = pgTable(
     quantity: numeric("quantity", { precision: 18, scale: 4 }),
     netSales: numeric("net_sales", { precision: 18, scale: 4 }),
     salesperson: text("salesperson").notNull().default(""),
+    lineTotal: numeric("line_total", { precision: 18, scale: 4 }),
+    boxesTraysRevenue: numeric("boxes_trays_revenue", { precision: 18, scale: 4 }),
     externalLineKey: text("external_line_key").notNull(),
     importBatchId: uuid("import_batch_id"),
     sourceSheet: text("source_sheet").notNull().default(""),
@@ -1440,6 +1543,234 @@ export const salesTargets = pgTable(
   ],
 );
 
+export const kpiSets = pgTable("kpi_sets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  roleCode: text("role_code").notNull(),
+  department: text("department").notNull().default(""),
+  version: integer("version").notNull().default(1),
+  status: text("status").notNull().default("draft"),
+  sourceRef: text("source_ref").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id),
+  submittedBy: uuid("submitted_by").references(() => users.id),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  approvedBy: uuid("approved_by").references(() => users.id),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  activatedAt: timestamp("activated_at", { withTimezone: true }),
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const kpiItems = pgTable("kpi_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  setId: uuid("set_id").notNull().references(() => kpiSets.id),
+  key: text("key").notNull(),
+  label: text("label").notNull(),
+  weight: numeric("weight", { precision: 7, scale: 4 }).notNull(),
+  metricKey: text("metric_key"),
+  targetValue: numeric("target_value", { precision: 18, scale: 4 }),
+  targetUnit: text("target_unit").notNull().default("percent"),
+  sourceRef: text("source_ref").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export const kpiEvents = pgTable("kpi_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  setId: uuid("set_id").notNull().references(() => kpiSets.id),
+  actorId: uuid("actor_id").references(() => users.id),
+  fromStatus: text("from_status").notNull().default(""),
+  toStatus: text("to_status").notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const kpiSnapshots = pgTable("kpi_snapshots", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  setId: uuid("set_id").notNull().references(() => kpiSets.id),
+  setVersion: integer("set_version").notNull(),
+  setStatus: text("set_status").notNull(),
+  subjectType: text("subject_type").notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id),
+  department: text("department").notNull().default(""),
+  periodLabel: text("period_label").notNull(),
+  score: numeric("score", { precision: 9, scale: 4 }),
+  coverage: numeric("coverage", { precision: 7, scale: 4 }).notNull().default("0"),
+  details: jsonb("details").$type<unknown[]>().notNull().default([]),
+  status: text("status").notNull().default("recorded"),
+  recordedBy: uuid("recorded_by").references(() => users.id),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewNote: text("review_note").notNull().default(""),
+});
+
+export const operationalIncidents = pgTable("operational_incidents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  incidentNumber: text("incident_number").notNull(),
+  incidentDate: date("incident_date").notNull(),
+  leadRef: text("lead_ref").notNull().default(""),
+  department: text("department").notNull().default(""),
+  responsibleEmployeeId: uuid("responsible_employee_id").references(() => employees.id),
+  incidentType: text("incident_type").notNull(),
+  severity: text("severity").notNull(),
+  preventable: boolean("preventable"),
+  substantiated: boolean("substantiated"),
+  clientComplaint: boolean("client_complaint"),
+  financialImpact: boolean("financial_impact"),
+  managerVerified: boolean("manager_verified").notNull().default(false),
+  verifiedBy: uuid("verified_by").references(() => users.id),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  notes: text("notes").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const eventDateChanges = pgTable("event_date_changes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  changeNumber: text("change_number").notNull(),
+  leadRef: text("lead_ref").notNull(),
+  department: text("department").notNull().default(""),
+  requestDate: date("request_date").notNull(),
+  currentEventDate: date("current_event_date"),
+  requestedDate: date("requested_date").notNull(),
+  clientEvidence: text("client_evidence").notNull().default(""),
+  approved: boolean("approved"),
+  approvedBy: uuid("approved_by").references(() => users.id),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  calendarUpdated: boolean("calendar_updated").notNull().default(false),
+  finalDate: date("final_date"),
+  notes: text("notes").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Marketing Operations › Campaign Spend. Campaign ID is the client's own code. */
+export const marketingCampaigns = pgTable("marketing_campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  channel: text("channel").notNull().default(""),
+  paid: boolean("paid").notNull().default(true),
+  department: text("department").notNull().default(""),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  budget: numeric("budget", { precision: 18, scale: 4 }),
+  status: text("status").notNull().default("planned"),
+  createdBy: uuid("created_by").references(() => users.id),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Monthly actual spend per campaign. Only finance-verified spend enters cost per lead. */
+export const marketingSpend = pgTable("marketing_spend", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  campaignId: uuid("campaign_id").notNull().references(() => marketingCampaigns.id),
+  month: date("month").notNull(),
+  amount: numeric("amount", { precision: 18, scale: 4 }).notNull(),
+  evidence: text("evidence").notNull(),
+  enteredBy: uuid("entered_by").references(() => users.id),
+  financeVerified: boolean("finance_verified").notNull().default(false),
+  verifiedBy: uuid("verified_by").references(() => users.id),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Marketing Operations › Lead Registry. One marketing-verified acquisition source per lead. */
+export const leadAttributions = pgTable("lead_attributions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  leadId: uuid("lead_id").notNull().references(() => leads.id),
+  campaignId: uuid("campaign_id").references(() => marketingCampaigns.id),
+  source: text("source").notNull(),
+  channel: text("channel").notNull().default(""),
+  paid: boolean("paid"),
+  evidence: text("evidence").notNull(),
+  verifiedBy: uuid("verified_by").references(() => users.id),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+  recordVersion: integer("record_version").notNull().default(1),
+});
+
+/** Partner Control. A case closes only when all four confirmations are recorded and no exception is open. */
+export const partnerCases = pgTable("partner_cases", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  caseNumber: text("case_number").notNull(),
+  month: date("month").notNull(),
+  partner: text("partner").notNull(),
+  leadRef: text("lead_ref").notNull().default(""),
+  invoiceRef: text("invoice_ref").notNull(),
+  partnerItem: text("partner_item").notNull().default(""),
+  coordinationBy: uuid("coordination_by").references(() => users.id),
+  coordinationAt: timestamp("coordination_at", { withTimezone: true }),
+  financeBy: uuid("finance_by").references(() => users.id),
+  financeAt: timestamp("finance_at", { withTimezone: true }),
+  warehouseBy: uuid("warehouse_by").references(() => users.id),
+  warehouseAt: timestamp("warehouse_at", { withTimezone: true }),
+  reconciliationBy: uuid("reconciliation_by").references(() => users.id),
+  reconciliationAt: timestamp("reconciliation_at", { withTimezone: true }),
+  exception: text("exception").notNull().default(""),
+  exceptionResolvedAt: timestamp("exception_resolved_at", { withTimezone: true }),
+  evidence: text("evidence").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id),
+  recordVersion: integer("record_version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One row per (department, invoice number) that has ever had more than one imported copy. */
+export const invoiceDuplicateGroups = pgTable(
+  "invoice_duplicate_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    department: text("department").notNull(),
+    invoiceNumber: text("invoice_number").notNull(),
+    status: text("status").notNull().default("unresolved"),
+    memberCount: integer("member_count").notNull().default(0),
+    effectiveCount: integer("effective_count").notNull().default(0),
+    note: text("note").notNull().default(""),
+    resolvedBy: uuid("resolved_by").references(() => users.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    recordVersion: integer("record_version").notNull().default(1),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("invoice_duplicate_groups_key").on(table.organizationId, table.department, table.invoiceNumber)],
+);
+
+export const invoiceDuplicateEvents = pgTable("invoice_duplicate_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: tenantColumn().references(() => organizations.id),
+  groupId: uuid("group_id").notNull().references(() => invoiceDuplicateGroups.id, { onDelete: "cascade" }),
+  invoiceId: uuid("invoice_id").references(() => salesInvoices.id),
+  actorId: uuid("actor_id").references(() => users.id),
+  action: text("action").notNull(),
+  reason: text("reason").notNull().default(""),
+  evidence: text("evidence").notNull().default(""),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const integrationOutbox = pgTable(
   "integration_outbox",
   {
@@ -1469,3 +1800,99 @@ export const auditEvents = pgTable("audit_events", {
   after: jsonb("after"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Owner Payroll — LIVE. Operational formulas EQ-PAY-002/003/004. Identity is month+department+employee name (not Excel row position). */
+export const ownerPayrollRows = pgTable(
+  "owner_payroll_rows",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    employeeId: uuid("employee_id").references(() => employees.id),
+    periodMonth: date("period_month").notNull(),
+    department: text("department").notNull().default(""),
+    employeeName: text("employee_name").notNull(),
+    roleLabel: text("role_label").notNull().default(""),
+    salaryPayable: numeric("salary_payable", { precision: 18, scale: 4 }),
+    approvedAdditions: numeric("approved_additions", { precision: 18, scale: 4 }),
+    approvedDeductions: numeric("approved_deductions", { precision: 18, scale: 4 }),
+    salesVariablePay: numeric("sales_variable_pay", { precision: 18, scale: 4 }),
+    backendBonus: numeric("backend_bonus", { precision: 18, scale: 4 }),
+    finalPayroll: numeric("final_payroll", { precision: 18, scale: 4 }),
+    monthLocked: text("month_locked").notNull().default(""),
+    incentiveVerified: text("incentive_verified").notNull().default(""),
+    ownerApproval: text("owner_approval").notNull().default(""),
+    payrollStatus: text("payroll_status").notNull().default(""),
+    transferDate: date("transfer_date"),
+    transferReference: text("transfer_reference").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    sourceWorkbook: text("source_workbook").notNull().default(""),
+    sourceSheet: text("source_sheet").notNull().default(""),
+    sourceRow: integer("source_row"),
+    importBatchId: uuid("import_batch_id"),
+    validationStatus: text("validation_status").notNull().default("valid"),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("owner_payroll_identity").on(table.organizationId, table.periodMonth, table.department, table.employeeName),
+    index("owner_payroll_org_month").on(table.organizationId, table.periodMonth),
+    index("owner_payroll_org_employee").on(table.organizationId, table.employeeId),
+    index("owner_payroll_org_status").on(table.organizationId, table.payrollStatus),
+  ],
+);
+
+/** Owner Month-End — LIVE. Aggregates imported as source values; not recalculated into invoice GP. */
+export const ownerMonthEndRows = pgTable(
+  "owner_month_end_rows",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    periodMonth: date("period_month").notNull(),
+    department: text("department").notNull(),
+    targetEgp: numeric("target_egp", { precision: 18, scale: 4 }),
+    verifiedRevenueEgp: numeric("verified_revenue_egp", { precision: 18, scale: 4 }),
+    achievementPct: numeric("achievement_pct", { precision: 18, scale: 8 }),
+    commissionableGpEgp: numeric("commissionable_gp_egp", { precision: 18, scale: 4 }),
+    kpiScorePct: numeric("kpi_score_pct", { precision: 18, scale: 8 }),
+    kpiRewardEgp: numeric("kpi_reward_egp", { precision: 18, scale: 4 }),
+    salesCommissionEgp: numeric("sales_commission_egp", { precision: 18, scale: 4 }),
+    totalVariablePayEgp: numeric("total_variable_pay_egp", { precision: 18, scale: 4 }),
+    postIncentiveNetProfitEgp: numeric("post_incentive_net_profit_egp", { precision: 18, scale: 4 }),
+    postIncentiveMarginPct: numeric("post_incentive_margin_pct", { precision: 18, scale: 8 }),
+    ownerApprovedSource: text("owner_approved_source").notNull().default(""),
+    controlStatus: text("control_status").notNull().default(""),
+    monthLocked: text("month_locked").notNull().default(""),
+    sourceWorkbook: text("source_workbook").notNull().default(""),
+    sourceSheet: text("source_sheet").notNull().default(""),
+    sourceRow: integer("source_row"),
+    importBatchId: uuid("import_batch_id"),
+    valueProvenance: text("value_provenance").notNull().default("imported_source"),
+    recordVersion: integer("record_version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("owner_month_end_identity").on(table.organizationId, table.periodMonth, table.department),
+    index("owner_month_end_org_month").on(table.organizationId, table.periodMonth),
+  ],
+);
+
+export const importQuarantineRows = pgTable(
+  "import_quarantine_rows",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantColumn().references(() => organizations.id),
+    importBatchId: uuid("import_batch_id"),
+    sourceWorkbook: text("source_workbook").notNull().default(""),
+    sourceSheet: text("source_sheet").notNull().default(""),
+    sourceRow: integer("source_row"),
+    entityHint: text("entity_hint").notNull().default(""),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    reason: text("reason").notNull().default(""),
+    status: text("status").notNull().default("quarantined"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [index("import_quarantine_org_batch").on(table.organizationId, table.importBatchId)],
+);

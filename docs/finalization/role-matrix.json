@@ -1,0 +1,2446 @@
+{
+  "generatedAt": "2026-12-08T00:57:43.320Z",
+  "database": "plu_e2e (synthetic seed)",
+  "roles": {
+    "owner": {
+      "label": "Owner",
+      "email": "owner@plu.local",
+      "landing": "/owner",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/marketing",
+          "text": "Marketing"
+        },
+        {
+          "href": "/partners",
+          "text": "Partners"
+        },
+        {
+          "href": "/owner",
+          "text": "Overview"
+        },
+        {
+          "href": "/owner/month-end",
+          "text": "Month-end"
+        },
+        {
+          "href": "/owner/payroll",
+          "text": "Payroll"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "allowed",
+          "finalPath": "/owner",
+          "heading": "Executive overview",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "allowed",
+          "finalPath": "/owner/payroll",
+          "heading": "Payroll",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "allowed",
+          "finalPath": "/owner/month-end",
+          "heading": "Month-end",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "allowed",
+          "finalPath": "/finance",
+          "heading": "Finance",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "allowed",
+          "finalPath": "/finance/invoices",
+          "heading": "Sales invoices",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "allowed",
+          "finalPath": "/finance/exceptions",
+          "heading": "Review queue · Exceptions",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "allowed",
+          "finalPath": "/sales/targets",
+          "heading": "Targets",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "allowed",
+          "finalPath": "/crm/inbox",
+          "heading": "Unified inbox",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "allowed",
+          "finalPath": "/performance",
+          "heading": "Scorecards",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "allowed",
+          "finalPath": "/performance/kpis",
+          "heading": "KPI policies",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "allowed",
+          "finalPath": "/operations",
+          "heading": "Operations control",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "allowed",
+          "finalPath": "/operations/incidents",
+          "heading": "Operational incident log",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "allowed",
+          "finalPath": "/operations/date-changes",
+          "heading": "Event date change control",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "allowed",
+          "finalPath": "/admin/access",
+          "heading": "Employees and access",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "allowed",
+          "finalPath": "/exchange/import",
+          "heading": "Import center",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "allowed",
+          "finalPath": "/marketing",
+          "heading": "Campaigns and attribution",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "allowed",
+          "finalPath": "/partners",
+          "heading": "Partner cases",
+          "status": 200
+        }
+      ]
+    },
+    "finance": {
+      "label": "Finance",
+      "email": "finance@plu.local",
+      "landing": "/finance",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/me",
+          "text": "My Work"
+        },
+        {
+          "href": "/marketing",
+          "text": "Marketing"
+        },
+        {
+          "href": "/partners",
+          "text": "Partners"
+        },
+        {
+          "href": "/finance",
+          "text": "Finance"
+        },
+        {
+          "href": "/exchange",
+          "text": "Import / export"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        },
+        {
+          "href": "/admin/operations",
+          "text": "Settings"
+        },
+        {
+          "href": "/finance/invoices",
+          "text": "Invoice ledger"
+        },
+        {
+          "href": "/finance/exceptions",
+          "text": "Review queue"
+        },
+        {
+          "href": "/finance/signoff",
+          "text": "Approvals"
+        },
+        {
+          "href": "/finance/reports",
+          "text": "Trends"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "allowed",
+          "finalPath": "/finance",
+          "heading": "Finance",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "allowed",
+          "finalPath": "/finance/invoices",
+          "heading": "Sales invoices",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "allowed",
+          "finalPath": "/finance/exceptions",
+          "heading": "Review queue · Exceptions",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "allowed",
+          "finalPath": "/exchange/import",
+          "heading": "Import center",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "allowed",
+          "finalPath": "/marketing",
+          "heading": "Campaigns and attribution",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "allowed",
+          "finalPath": "/partners",
+          "heading": "Partner cases",
+          "status": 200
+        }
+      ]
+    },
+    "salesmanager": {
+      "label": "Sales Manager",
+      "email": "salesmanager@plu.local",
+      "landing": "/sales",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/crm/leads",
+          "text": "Leads"
+        },
+        {
+          "href": "/crm/pipeline",
+          "text": "Pipeline"
+        },
+        {
+          "href": "/crm/tasks",
+          "text": "Tasks"
+        },
+        {
+          "href": "/crm/follow-ups",
+          "text": "Follow-ups"
+        },
+        {
+          "href": "/sales",
+          "text": "Sales operations"
+        },
+        {
+          "href": "/sales/orders",
+          "text": "Order references"
+        },
+        {
+          "href": "/sales/evidence",
+          "text": "Evidence"
+        },
+        {
+          "href": "/sales/handover",
+          "text": "Handover"
+        },
+        {
+          "href": "/sales/targets",
+          "text": "Targets"
+        },
+        {
+          "href": "/marketing",
+          "text": "Marketing"
+        },
+        {
+          "href": "/partners",
+          "text": "Partners"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        },
+        {
+          "href": "/sales?department=6b6e2c7c-b736-4a88-bb27-90ff17a848db",
+          "text": "Events"
+        },
+        {
+          "href": "/sales?department=6ad17ff6-385e-4e4e-b692-c0650cef96f3",
+          "text": "Flowers"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "allowed",
+          "finalPath": "/sales/targets",
+          "heading": "Targets",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "allowed",
+          "finalPath": "/crm/inbox",
+          "heading": "Unified inbox",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "allowed",
+          "finalPath": "/performance",
+          "heading": "Scorecards",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "allowed",
+          "finalPath": "/performance/kpis",
+          "heading": "KPI policies",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "allowed",
+          "finalPath": "/operations/date-changes",
+          "heading": "Event date change control",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "allowed",
+          "finalPath": "/marketing",
+          "heading": "Campaigns and attribution",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "allowed",
+          "finalPath": "/partners",
+          "heading": "Partner cases",
+          "status": 200
+        }
+      ]
+    },
+    "sales": {
+      "label": "Sales Member",
+      "email": "sales@plu.local",
+      "landing": "/crm/my-work",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/me",
+          "text": "My Workspace"
+        },
+        {
+          "href": "/crm/my-work",
+          "text": "My Work"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "allowed",
+          "finalPath": "/sales/targets",
+          "heading": "Targets",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "allowed",
+          "finalPath": "/crm/inbox",
+          "heading": "Unified inbox",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "allowed",
+          "finalPath": "/performance",
+          "heading": "Scorecards",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        }
+      ]
+    },
+    "opsmanager": {
+      "label": "Operations Manager",
+      "email": "opsmanager@plu.local",
+      "landing": "/operations",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/crm/customers",
+          "text": "Customers"
+        },
+        {
+          "href": "/crm/tickets",
+          "text": "Service"
+        },
+        {
+          "href": "/partners",
+          "text": "Partners"
+        },
+        {
+          "href": "/operations",
+          "text": "Operations"
+        },
+        {
+          "href": "/operations/incidents",
+          "text": "Incident log"
+        },
+        {
+          "href": "/operations/date-changes",
+          "text": "Date changes"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        },
+        {
+          "href": "/sales/handover",
+          "text": "Handover"
+        },
+        {
+          "href": "/sales/evidence",
+          "text": "Evidence"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "allowed",
+          "finalPath": "/performance",
+          "heading": "Scorecards",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "allowed",
+          "finalPath": "/performance/kpis",
+          "heading": "KPI policies",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "allowed",
+          "finalPath": "/operations",
+          "heading": "Operations control",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "allowed",
+          "finalPath": "/operations/incidents",
+          "heading": "Operational incident log",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "allowed",
+          "finalPath": "/operations/date-changes",
+          "heading": "Event date change control",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "allowed",
+          "finalPath": "/partners",
+          "heading": "Partner cases",
+          "status": 200
+        }
+      ]
+    },
+    "opsmember": {
+      "label": "Operations Member",
+      "email": "opsmember@plu.local",
+      "landing": "/operations",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/crm/customers",
+          "text": "Customers"
+        },
+        {
+          "href": "/crm/tickets",
+          "text": "Service"
+        },
+        {
+          "href": "/partners",
+          "text": "Partners"
+        },
+        {
+          "href": "/operations",
+          "text": "Operations"
+        },
+        {
+          "href": "/operations/incidents",
+          "text": "Incident log"
+        },
+        {
+          "href": "/operations/date-changes",
+          "text": "Date changes"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        },
+        {
+          "href": "/sales/handover",
+          "text": "Handover"
+        },
+        {
+          "href": "/sales/evidence",
+          "text": "Evidence"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "allowed",
+          "finalPath": "/performance",
+          "heading": "Scorecards",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "allowed",
+          "finalPath": "/operations",
+          "heading": "My operations work",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "allowed",
+          "finalPath": "/operations/incidents",
+          "heading": "Operational incident log",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "allowed",
+          "finalPath": "/operations/date-changes",
+          "heading": "Event date change control",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "allowed",
+          "finalPath": "/partners",
+          "heading": "Partner cases",
+          "status": 200
+        }
+      ]
+    },
+    "manager": {
+      "label": "Department Manager",
+      "email": "manager@plu.local",
+      "landing": "/sales",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/crm/customers",
+          "text": "Customers"
+        },
+        {
+          "href": "/crm/leads",
+          "text": "Leads"
+        },
+        {
+          "href": "/crm/pipeline",
+          "text": "Pipeline"
+        },
+        {
+          "href": "/crm/tasks",
+          "text": "Tasks"
+        },
+        {
+          "href": "/crm/follow-ups",
+          "text": "Follow-ups"
+        },
+        {
+          "href": "/sales",
+          "text": "Sales operations"
+        },
+        {
+          "href": "/sales/orders",
+          "text": "Order references"
+        },
+        {
+          "href": "/sales/evidence",
+          "text": "Evidence"
+        },
+        {
+          "href": "/sales/handover",
+          "text": "Handover"
+        },
+        {
+          "href": "/sales/targets",
+          "text": "Targets"
+        },
+        {
+          "href": "/performance",
+          "text": "Employees"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        },
+        {
+          "href": "/crm/channels",
+          "text": "Settings"
+        },
+        {
+          "href": "/sales?department=6b6e2c7c-b736-4a88-bb27-90ff17a848db",
+          "text": "Events"
+        },
+        {
+          "href": "/sales?department=6ad17ff6-385e-4e4e-b692-c0650cef96f3",
+          "text": "Flowers"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "allowed",
+          "finalPath": "/sales/targets",
+          "heading": "Targets",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "allowed",
+          "finalPath": "/crm/inbox",
+          "heading": "Unified inbox",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "allowed",
+          "finalPath": "/performance",
+          "heading": "Scorecards",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        }
+      ]
+    },
+    "support": {
+      "label": "Customer Support",
+      "email": "support@plu.local",
+      "landing": "/crm/inbox",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/crm/inbox",
+          "text": "Inbox"
+        },
+        {
+          "href": "/crm/tickets",
+          "text": "Tickets"
+        },
+        {
+          "href": "/admin/supervision",
+          "text": "Employees"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        },
+        {
+          "href": "/crm/channels",
+          "text": "Settings"
+        },
+        {
+          "href": "/crm/inbox?view=mine",
+          "text": "Mine"
+        },
+        {
+          "href": "/crm/inbox?view=unassigned",
+          "text": "Unassigned"
+        },
+        {
+          "href": "/crm/inbox?view=waiting",
+          "text": "Waiting"
+        },
+        {
+          "href": "/crm/inbox?view=unread",
+          "text": "Unread"
+        },
+        {
+          "href": "/crm/inbox?view=resolved",
+          "text": "Resolved"
+        },
+        {
+          "href": "/crm/inbox?view=all",
+          "text": "All"
+        },
+        {
+          "href": "/crm/inbox?view=open",
+          "text": "Open"
+        },
+        {
+          "href": "/crm/inbox?view=pending",
+          "text": "Pending"
+        },
+        {
+          "href": "/crm/inbox?view=archived",
+          "text": "Archived"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "allowed",
+          "finalPath": "/crm/inbox",
+          "heading": "Unified inbox",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        }
+      ]
+    },
+    "marketing": {
+      "label": "Marketing",
+      "email": "marketing@plu.local",
+      "landing": "/marketing",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/me",
+          "text": "My Work"
+        },
+        {
+          "href": "/crm/leads",
+          "text": "Sales"
+        },
+        {
+          "href": "/marketing",
+          "text": "Marketing"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "allowed",
+          "finalPath": "/marketing",
+          "heading": "Campaigns and attribution",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        }
+      ]
+    },
+    "employee": {
+      "label": "Employee",
+      "email": "employee@plu.local",
+      "landing": "/me",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/me",
+          "text": "My Workspace"
+        },
+        {
+          "href": "/crm/my-work",
+          "text": "My Work"
+        },
+        {
+          "href": "/crm/customers",
+          "text": "Customers"
+        },
+        {
+          "href": "/analytics",
+          "text": "Reports"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "allowed",
+          "finalPath": "/sales",
+          "heading": "Sales",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "allowed",
+          "finalPath": "/crm/my-work",
+          "heading": "My Work",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "allowed",
+          "finalPath": "/crm/customers",
+          "heading": "Customers",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "allowed",
+          "finalPath": "/crm/leads",
+          "heading": "Leads",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "allowed",
+          "finalPath": "/crm/inbox",
+          "heading": "Unified inbox",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "allowed",
+          "finalPath": "/crm/tickets",
+          "heading": "Tickets",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "allowed",
+          "finalPath": "/performance",
+          "heading": "Scorecards",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "allowed",
+          "finalPath": "/me/performance",
+          "heading": "My Performance",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        }
+      ]
+    },
+    "tech": {
+      "label": "ScorTech Technical",
+      "email": "tech@plu.local",
+      "landing": "/studio/equations",
+      "navigation": [
+        {
+          "href": "/",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/me",
+          "text": "My Work"
+        },
+        {
+          "href": "/studio/columns",
+          "text": "Columns"
+        },
+        {
+          "href": "/studio/equations",
+          "text": "Equations"
+        },
+        {
+          "href": "/admin/operations",
+          "text": "Settings"
+        }
+      ],
+      "probes": [
+        {
+          "url": "/owner",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/payroll",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/owner/month-end",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/invoices",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/finance/exceptions",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/sales/targets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/my-work",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/customers",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/leads",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/inbox",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/crm/tickets",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/performance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/performance/kpis",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/performance",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/me/commission",
+          "outcome": "allowed",
+          "finalPath": "/me/commission",
+          "heading": "My Commission",
+          "status": 200
+        },
+        {
+          "url": "/operations",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/incidents",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/operations/date-changes",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/admin/access",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/studio/equations",
+          "outcome": "allowed",
+          "finalPath": "/studio/equations",
+          "heading": "Equation studio",
+          "status": 200
+        },
+        {
+          "url": "/exchange/import",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/marketing",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        },
+        {
+          "url": "/partners",
+          "outcome": "denied",
+          "finalPath": "/denied",
+          "heading": "This workspace is closed",
+          "status": 200
+        }
+      ]
+    }
+  }
+}
