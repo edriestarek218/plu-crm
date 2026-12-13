@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
-import { endMemberSessions, assignPlacement, assignRole, createCustomRole, createMember, createTeam, resetMemberAccess, setMemberActive } from "@/server/admin/directory";
+import { addMemberRole, assignPlacement, assignRole, cloneRole, createCustomRole, createMember, createTeam, endMemberSessions, removeMemberRole, resetMemberAccess, setMemberActive, updateMemberProfile, updateRoleGrants } from "@/server/admin/directory";
 import { enqueueJob } from "@/server/jobs/queue";
 import { hasGrant } from "@/server/access";
 import { generateTemporaryPassword } from "@/server/ops/passwords";
@@ -60,8 +60,36 @@ export async function setMemberActiveAction(formData: FormData) {
 export async function assignRoleAction(formData: FormData) {
   const session = await requireUser();
   const result = await assignRole(session, String(formData.get("userId") ?? ""), String(formData.get("roleCode") ?? ""));
-  if (!result.ok) redirect(`/admin/access?error=${encodeURIComponent(result.error)}`);
-  redirect("/admin/access?saved=1");
+  back(result);
+}
+
+function back(result: { ok: boolean; error?: string }, extra = "") {
+  if (!result.ok) redirect(`/admin/access?error=${encodeURIComponent(result.error ?? "Forbidden")}`);
+  redirect(`/admin/access?saved=1${extra}`);
+}
+
+export async function addRoleAction(formData: FormData) {
+  back(await addMemberRole(await requireUser(), String(formData.get("userId") ?? ""), String(formData.get("roleCode") ?? "")));
+}
+
+export async function removeRoleAction(formData: FormData) {
+  back(await removeMemberRole(await requireUser(), String(formData.get("userId") ?? ""), String(formData.get("roleCode") ?? "")));
+}
+
+export async function updateProfileAction(formData: FormData) {
+  back(await updateMemberProfile(await requireUser(), String(formData.get("userId") ?? ""), {
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? ""),
+  }));
+}
+
+export async function cloneRoleAction(formData: FormData) {
+  back(await cloneRole(await requireUser(), String(formData.get("roleId") ?? ""), String(formData.get("label") ?? "")));
+}
+
+export async function updateRoleGrantsAction(formData: FormData) {
+  const result = await updateRoleGrants(await requireUser(), String(formData.get("roleId") ?? ""), formData.getAll("grant").map(String));
+  back(result, result.ok ? `&affected=${result.affectedUsers}` : "");
 }
 
 export async function createRoleAction(formData: FormData) {
@@ -75,7 +103,7 @@ export async function createRoleAction(formData: FormData) {
 }
 
 export async function placementAction(data:FormData) {
-  const result=await assignPlacement(await requireUser(),String(data.get("userId")),String(data.get("department")||""),String(data.get("team")||""));
+  const result=await assignPlacement(await requireUser(),String(data.get("userId")),String(data.get("department")||""),String(data.get("team")||""),String(data.get("manager")||""));
   if (!result.ok) redirect("/admin/access?error="+encodeURIComponent(result.error));
   redirect("/admin/access?saved=1");
 }
