@@ -14,6 +14,8 @@ export default async function TicketDetailPage({ params, searchParams }: { param
   const [detail, catalog] = await Promise.all([getTicket(session, id), ticketCatalog(session)]);
   if (!detail || !catalog) redirect("/denied");
   const { ticket } = detail;
+  const capturedRequirements = Object.entries(ticket.requirementsJson ?? {});
+  const missingRequirements = ticket.missingFieldsJson ?? [];
   const linked = [];
   for (const link of detail.links) {
     const conversation = await getConversation(session, link.conversationId);
@@ -28,6 +30,18 @@ export default async function TicketDetailPage({ params, searchParams }: { param
         {query.error ? <p className="mt-4 text-sm text-red-800">{query.error}</p> : null}
         {query.saved ? <p className="mt-4 text-sm text-leaf">Saved.</p> : null}
         <p className="mt-4 whitespace-pre-wrap text-sm">{ticket.description}</p>
+        {ticket.source === "whatsapp" ? (
+          <section className="mt-6 rounded-lg border border-line bg-porcelain p-4">
+            <h2 className="text-lg text-leaf">WhatsApp request details</h2>
+            <p className="mt-1 text-sm text-ink/60">Captured from customer messages. Confirm details before fulfillment.</p>
+            <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+              {capturedRequirements.map(([key, value]) => (
+                <div key={key}><dt className="font-medium capitalize text-ink/60">{key.replaceAll("_", " ")}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
+            {missingRequirements.length ? <p className="mt-3 text-sm text-amber-900">Still needed: {missingRequirements.map((key) => key.replaceAll("_", " ")).join(", ")}</p> : null}
+          </section>
+        ) : null}
         {ticket.resolutionSummary ? <p className="mt-4 text-sm">Resolution: {ticket.resolutionSummary}</p> : null}
         {ticket.reopenReason ? <p className="mt-2 text-sm">Reopen reason: {ticket.reopenReason}</p> : null}
         {detail.custom.length ? (

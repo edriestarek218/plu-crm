@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { assignConversationAction, linkConversationCustomerAction, setConversationStatusAction, setHandlingModeAction, takeOverConversationAction } from "@/app/comm-actions";
 import { ConversationDirectory, type DirectoryRow } from "@/components/inbox/conversation-directory";
-import { actorLabel, DEFAULT_VIEW, deliveryText, HANDLING_MODES, handlingLabel, inboxHref } from "@/components/inbox/format";
+import { actorLabel, DEFAULT_VIEW, deliveryText, handlingLabel, HUMAN_HANDLING_MODES, inboxHref } from "@/components/inbox/format";
+import { InboxSync } from "@/components/inbox/inbox-sync";
 import { LocalTime } from "@/components/inbox/inbox-time";
 import { ChatScroller, DetailsToggle, InboxWorkspace } from "@/components/inbox/inbox-workspace";
 import { MessageComposer } from "@/components/inbox/message-composer";
@@ -11,15 +12,20 @@ import { SubmitButton } from "@/components/submit-button";
 import { hasGrant, type Session } from "@/server/access";
 import { getSession } from "@/server/auth";
 import { connectionLabel, currentEmployeeId, getConversation, listChannels, listInbox } from "@/server/crm/inbox";
+import { latestInboxExtraction } from "@/server/crm/inbox-extraction";
+import { canExportInbox } from "@/server/crm/inbox-excel";
+import { whatsappOrderIntakeEnabled } from "@/server/crm/features";
+import { grokOrderIntakeConfig } from "@/server/crm/grok-order-intake";
 import { leadChoices } from "@/server/crm/leads";
 import { ticketsForCustomer } from "@/server/crm/tickets";
 import { tasksForCustomer } from "@/server/crm/work";
-import { whatsappConfigured } from "@/server/crm/whatsapp";
+import { whatsappManualReplyReady, whatsappReceiveReady } from "@/server/crm/whatsapp";
 
 type SearchParams = { c?: string; view?: string; q?: string; channel?: string; priority?: string; page?: string; before?: string; error?: string; saved?: string };
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getConversation>>>;
 type Choices = Awaited<ReturnType<typeof leadChoices>>;
+type Extraction = Awaited<ReturnType<typeof latestInboxExtraction>>;
 
 function Banner({ error, saved }: { error?: string; saved?: string }) {
   if (error) return <p className="chat-banner chat-banner-error" role="alert">{error}</p>;
@@ -37,7 +43,8 @@ function ThreadView({ detail, personName, signal, composer, banner, older, back 
   back: string;
 }) {
   const { conversation } = detail;
-  const disconnected = detail.connectionState !== "connected" && detail.connectionState !== "local";
+  const connection = detail.channelKey === "whatsapp" && !whatsappReceiveReady() ? "Stored history" : connectionLabel(detail.connectionState);
+  const disconnected = connection !== "Connected" && detail.connectionState !== "local";
   return (
     <div className="chat-pane">
       <header className="chat-head">
@@ -46,7 +53,7 @@ function ThreadView({ detail, personName, signal, composer, banner, older, back 
           <h2>{conversation.subject || conversation.businessNumber}</h2>
           <p>
             {conversation.businessNumber} · {detail.customerName || "Unresolved participant"} · {detail.channelName}
-            {" · "}<span className={disconnected ? "text-warn" : ""}>{connectionLabel(detail.connectionState)}</span>
+            {" · "}<span className={disconnected ? "text-warn" : ""}>{connection}</span>
           </p>
         </div>
         <DetailsToggle />
@@ -83,7 +90,7 @@ function ThreadView({ detail, personName, signal, composer, banner, older, back 
   );
 }
 
-function ContextView({ session, detail, choices, myEmployeeId, assigneeLabel, returnPath, tickets, tasks }: {
+function ContextView({ session, detail, choices, myEmployeeId, assigneeLabel, returnPath, tickets, tasks, extraction }: {
   session: Session;
   detail: Detail;
   choices: Choices;
@@ -92,6 +99,7 @@ function ContextView({ session, detail, choices, myEmployeeId, assigneeLabel, re
   returnPath: string;
   tickets: { id: string; ticketNumber: string }[];
   tasks: { id: string; title: string }[];
+  extraction: Extraction;
 }) {
   const { conversation } = detail;
   const canWriteConversation = hasGrant(session, "crm.conversations", "write");
@@ -125,13 +133,37 @@ function ContextView({ session, detail, choices, myEmployeeId, assigneeLabel, re
           ? <Link className="ctx-name" href={`/crm/customers/${conversation.customerId}`}>{detail.customerName || "Open customer profile"}</Link>
           : <p className="ctx-name ctx-muted">No customer is linked.</p>}
         <dl className="ctx-facts">
-          <div><dt>Channel</dt><dd>{detail.channelName} · {connectionLabel(detail.connectionState)}</dd></div>
+          <div><dt>Channel</dt><dd>{detail.channelName} · {detail.channelKey === "whatsapp" && !whatsappReceiveReady() ? "Stored history" : connectionLabel(detail.connectionState)}</dd></div>
           <div><dt>Priority</dt><dd className="capitalize">{conversation.priority}</dd></div>
           <div><dt>Status</dt><dd>{statusName}</dd></div>
           <div><dt>Assignee</dt><dd>{assigneeLabel}</dd></div>
           <div><dt>Handling</dt><dd>{handlingLabel(conversation.handlingMode)}</dd></div>
         </dl>
       </section>
+
+      {detail.channelKey === "whatsapp" ? (
+        <section>
+          <h2>Order intake</h2>
+          {extraction?.adapter === "grok-pending" ? <p className="ctx-muted">Waiting for Grok extraction.</p> : extraction ? (
+            <>
+              <p>{extraction.adapter.startsWith("grok:") ? `Extracted by ${extraction.adapter.slice(5)}` : "Extracted by local rules"} · Unreviewed</p>
+              {extraction.error ? <p className="ctx-muted">{extraction.error}</p> : null}
+              {extraction.fields.summary ? <p>{extraction.fields.summary}</p> : null}
+              <dl className="ctx-facts">
+                {([
+                  ["intent", "Intent"], ["department", "Department"], ["customer_kind", "Customer type"],
+                  ["product", "Requested product"], ["quantity", "Quantity"], ["delivery_date", "Requested date"],
+                  ["city", "Location"], ["budget", "Budget"],
+                ] as const).map(([key, label]) => extraction.fields[key] ? (
+                  <div key={key}><dt>{label}</dt><dd>{extraction.fields[key]}{key === "budget" && extraction.fields.budget_currency ? ` ${extraction.fields.budget_currency}` : ""}</dd></div>
+                ) : null)}
+              </dl>
+              {extraction.missing.length ? <p className="ctx-muted">Still needed: {extraction.missing.map((field) => field.replaceAll("_", " ")).join(", ")}.</p> : null}
+            </>
+          ) : <p className="ctx-muted">No extraction is recorded for this conversation.</p>}
+          {hasGrant(session, "sales.orders", "read") ? <Link className="ctx-link" href="/sales/orders">Open order requests</Link> : null}
+        </section>
+      ) : null}
 
       <section>
         <h2>Ownership</h2>
@@ -161,7 +193,10 @@ function ContextView({ session, detail, choices, myEmployeeId, assigneeLabel, re
           <form action={setHandlingModeAction} className="ctx-form">
             {hidden}
             <label>Handling mode
-              <select name="mode" defaultValue={conversation.handlingMode}>{HANDLING_MODES.map((mode) => <option key={mode.key} value={mode.key}>{mode.label}</option>)}</select>
+              <select name="mode" defaultValue={conversation.handlingMode}>
+                {aiMode ? <option value={conversation.handlingMode} disabled>{handlingLabel(conversation.handlingMode)} (disabled)</option> : null}
+                {HUMAN_HANDLING_MODES.map((mode) => <option key={mode.key} value={mode.key}>{mode.label}</option>)}
+              </select>
             </label>
             <SubmitButton label="Apply" pendingLabel="Applying" className="inbox-btn" />
           </form>
@@ -239,21 +274,25 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   ]);
   if (!listed) redirect("/denied");
 
-  const [tickets, tasks] = detail?.conversation.customerId
-    ? await Promise.all([ticketsForCustomer(session, detail.conversation.customerId), tasksForCustomer(session, detail.conversation.customerId)])
-    : [[], []];
+  const [tickets, tasks, extraction] = await Promise.all([
+    detail?.conversation.customerId ? ticketsForCustomer(session, detail.conversation.customerId) : [],
+    detail?.conversation.customerId ? tasksForCustomer(session, detail.conversation.customerId) : [],
+    detail?.channelKey === "whatsapp" ? latestInboxExtraction(session, detail.conversation.id) : null,
+  ]);
+  const receiveReady = whatsappReceiveReady();
+  const grok = grokOrderIntakeConfig();
 
   const filters = { view, q, channel: params.channel, priority: params.priority, page };
   const returnPath = inboxHref({ ...filters, c: detail?.conversation.id });
   const backHref = inboxHref(filters);
 
-  const rows: DirectoryRow[] = listed.rows.map(({ conversation, customerName, channelName, connectionState, unread, preview }) => ({
+  const rows: DirectoryRow[] = listed.rows.map(({ conversation, customerName, channelName, channelKey, connectionState, unread, preview }) => ({
     id: conversation.id,
     title: conversation.subject || conversation.businessNumber,
     customerName: customerName ?? "",
     channelName,
-    connectionState,
-    connection: connectionLabel(connectionState),
+    connectionState: channelKey === "whatsapp" && !receiveReady ? "disconnected" : connectionState,
+    connection: channelKey === "whatsapp" && !receiveReady ? "Stored history" : connectionLabel(connectionState),
     status: conversation.status,
     priority: conversation.priority,
     handlingMode: conversation.handlingMode,
@@ -291,7 +330,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     const aiMode = conversation.handlingMode === "ai_handling" || conversation.handlingMode === "ai_copilot";
     const assigneeLabel = unassigned ? "Unassigned" : mine ? "You" : personName(conversation.assignedEmployeeId) || "Another employee";
     // Live sending exists only for a connected, configured WhatsApp channel. Everything else records locally.
-    const live = detail.channelKey === "whatsapp" && detail.connectionState === "connected" && whatsappConfigured();
+    const live = detail.channelKey === "whatsapp" && detail.connectionState === "connected" && whatsappManualReplyReady();
     const local = detail.connectionState === "local";
     const blockedReason = !canWriteMessages
       ? "You do not have permission to write messages."
@@ -302,7 +341,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       ? "Sends through WhatsApp. Free-text replies are accepted within 24 hours of the customer's last message."
       : local
         ? "Recorded in PLU only. Nothing is delivered to the customer."
-        : `${detail.channelName} is ${connectionLabel(detail.connectionState).toLowerCase()}. Replies are recorded in PLU only and are not delivered.`;
+        : `${detail.channelName} delivery is off. Replies are recorded in PLU only and are not delivered.`;
     const canClaim = canWriteMessages && hasGrant(session, "crm.conversations", "write") && Boolean(myEmployeeId) && unassigned && !aiMode;
     const oldest = detail.messages[0]?.createdAt.toISOString();
     const newest = detail.messages[detail.messages.length - 1]?.id ?? "none";
@@ -340,6 +379,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         returnPath={returnPath}
         tickets={tickets}
         tasks={tasks}
+        extraction={extraction}
       />
     );
   } else if (selectedId) {
@@ -362,14 +402,17 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="inbox-page" data-selected={Boolean(selectedId)}>
+      <InboxSync />
       <div className="inbox-top">
         <div className="inbox-top-title">
           <h1>Unified inbox</h1>
-          <p>Customer service · {listed.total} conversations</p>
+          <p>{listed.total} conversations · {receiveReady ? "WhatsApp receiver configured" : "WhatsApp history only"} · {!whatsappOrderIntakeEnabled() ? "Order intake off" : grok.configured ? "Grok extraction configured" : "Local order extraction"}</p>
         </div>
         <div className="inbox-top-links">
           {hasGrant(session, "crm.conversations", "write") ? <Link href="/crm/inbox/new">Record a conversation</Link> : null}
           {hasGrant(session, "crm.channels", "read") ? <Link href="/crm/channels">Channels</Link> : null}
+          {canExportInbox(session) ? <a href="/crm/inbox/export">Export inbox (.xlsx)</a> : null}
+          {detail && canExportInbox(session) ? <a href={`/crm/inbox/export?conversation=${detail.conversation.id}`}>Export this chat</a> : null}
         </div>
       </div>
       <InboxWorkspace selectedId={detail?.conversation.id ?? selectedId} directory={directory} thread={thread} context={context} />
