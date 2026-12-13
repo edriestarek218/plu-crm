@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { BarChart } from "@/components/charts";
 import { SalesNav } from "@/components/sales-nav";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
@@ -29,6 +30,22 @@ export default async function SalesHome({ searchParams }: { searchParams: Promis
           <p className="mt-1 text-sm">Order references</p>
         </Link>
       </div>
+      {overview.team.length ? (
+        <section className="panel mt-6">
+          <BarChart title="Open leads by assignee" labels={overview.team.map((row) => row.name)} series={[{ label: "Leads", values: overview.team.map((row) => row.leads) }]} />
+          <table className="directory-table mt-3">
+            <thead><tr><th>Assignee</th><th>Leads you can see</th></tr></thead>
+            <tbody>
+              {overview.team.map((row) => (
+                <tr key={row.employeeId ?? "unassigned"}>
+                  <td>{row.employeeId ? <Link className="underline" href={`/crm/leads?assigned=${row.employeeId}${selected ? `&department=${selected.id}` : ""}`}>{row.name}</Link> : row.name}</td>
+                  <td>{row.leads}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
       <div className="mt-6 flex flex-wrap gap-3 text-sm">
         <Link className="rounded border border-line px-3 py-2" href="/crm/tasks">Tasks</Link>
         <Link className="rounded border border-line px-3 py-2" href="/crm/follow-ups">Follow-ups</Link>
