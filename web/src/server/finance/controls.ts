@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import {
   auditEvents,
@@ -252,6 +252,13 @@ export async function reviewInvoice(
       return { ok: false as const, error: eligibility.reason };
     }
     if (input.action === "approved") {
+      // E15: an invoice linked to a different lead, or with a different amount, is not reconciled until Finance resolves it.
+      const [mismatch] = await currentDb().select({ category: financeExceptions.category }).from(financeExceptions).where(and(
+        eq(financeExceptions.invoiceId, invoice.id),
+        inArray(financeExceptions.category, ["lead_id_mismatch", "revenue_mismatch"]),
+        ne(financeExceptions.status, "resolved"),
+      )).limit(1);
+      if (mismatch) return { ok: false as const, error: `Resolve the open ${mismatch.category.replace(/_/g, " ")} exception before approving.` };
       const ready = financiallyComplete(invoice, calculations, eligibility);
       if (!ready.ok) return ready;
       if (ready.negative && !input.notes?.trim()) return { ok: false as const, error: "A negative gross profit needs a finance note before explicit approval." };

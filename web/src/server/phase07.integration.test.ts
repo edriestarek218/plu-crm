@@ -28,7 +28,7 @@ import {
   userRoles,
   users,
 } from "@/server/db/schema";
-import { eventVisible, listExceptions, rebuildReconciliation, reviewInvoice, syncFinanceExceptions } from "@/server/finance/controls";
+import { eventVisible, listExceptions, rebuildReconciliation, resolveException, reviewInvoice, syncFinanceExceptions } from "@/server/finance/controls";
 import { prepareFinanceRows, writeFinanceRow } from "@/server/finance/exchange";
 import { PUBLISHED_EXPRESSIONS } from "@/server/formula/engine";
 import { parseFormula, referencedFields } from "@/server/formula/parser";
@@ -261,4 +261,20 @@ it("runs one recalculation job once and protects a custom field version", async 
   expect(eventVisible(finance.grants, "invoice")).toBe(true);
   expect(eventVisible(["platform.dashboard:read"], "invoice")).toBe(false);
   void sql;
+});
+
+it("blocks approval while a lead or revenue mismatch exception is open", async () => {
+  const [invoice] = await withTenant(finance, () => currentDb().select().from(salesInvoices).where(eq(salesInvoices.invoiceNumber, "#INV-SAMPLE-500")));
+  expect(invoice.reviewState).not.toBe("approved");
+  const [exception] = await withTenant(finance, () => currentDb().insert(financeExceptions)
+    .values({ invoiceId: invoice.id, category: "lead_id_mismatch", sourceRule: "RECON-LEAD", status: "open" })
+    .onConflictDoUpdate({ target: [financeExceptions.organizationId, financeExceptions.invoiceId, financeExceptions.category], set: { status: "open", resolvedAt: null } })
+    .returning());
+  const blocked = await reviewInvoice(finance, { invoiceId: invoice.id, action: "approved", expectedVersion: invoice.recordVersion, notes: "Checked", idempotencyKey: "approve-mismatch-1" });
+  expect(blocked.ok).toBe(false);
+  expect((blocked as { error: string }).error).toContain("mismatch");
+  expect((await resolveException(finance, { id: exception.id, expectedVersion: exception.recordVersion, notes: "Lead confirmed with sales" })).ok).toBe(true);
+  const [fresh] = await withTenant(finance, () => currentDb().select().from(salesInvoices).where(eq(salesInvoices.id, invoice.id)));
+  const approved = await reviewInvoice(finance, { invoiceId: invoice.id, action: "approved", expectedVersion: fresh.recordVersion, notes: "Checked", idempotencyKey: "approve-mismatch-2" });
+  expect(approved.ok).toBe(true);
 });

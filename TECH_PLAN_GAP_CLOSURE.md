@@ -129,7 +129,7 @@ No migrations. All changes are in `web/src/server/**`, `web/src/app/**` and test
 
 - [ ] **Step 1: Write the failing test** `"blocks approval while a lead or revenue mismatch exception is open"`: an otherwise complete invoice with an open `finance_exceptions` row of category `lead_id_mismatch` → approve returns `ok: false` and error contains `"mismatch"`; after the exception is resolved, approve succeeds.
 - [ ] **Step 2: Run** — expect FAIL.
-- [ ] **Step 3: Implement.** Before `financiallyComplete`, query open (`status <> 'resolved'`) exceptions for the invoice with category in `('lead_id_mismatch','revenue_mismatch','amount_mismatch')`; if any, return `{ ok: false, error: "Resolve the open <category> exception before approving." }`. Use the category strings exactly as `syncFinanceExceptions` writes them.
+- [ ] **Step 3: Implement.** Before `financiallyComplete`, query open (`status <> 'resolved'`) exceptions for the invoice with category in `('lead_id_mismatch','revenue_mismatch')` (the only two mismatch categories `syncFinanceExceptions` writes); if any, return `{ ok: false, error: "Resolve the open <category> exception before approving." }`. Use the category strings exactly as `syncFinanceExceptions` writes them.
 - [ ] **Step 4: Run the file** — expect PASS.
 - [ ] **Step 5: Commit** `fix(finance): open mismatch exceptions block approval`.
 
