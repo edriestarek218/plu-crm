@@ -2,6 +2,7 @@ import Decimal from "decimal.js";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { auditEvents, departments, employees, kpiEvents, kpiItems, kpiSets, kpiSnapshots, roles, userRoles } from "../db/schema";
+import { reportingDate } from "../crm/leads";
 import { CONFLICT, noteChange } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 import { DRAFT_KPI_SETS } from "./draft-sets";
@@ -21,9 +22,6 @@ const TRANSITIONS: Record<string, { from: string[]; grant: "write" | "approve" }
 
 const ROLE_PRIORITY = ["sales_manager", "operations_manager", "operations_member", "sales", "manager", "employee"];
 
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 async function audit(session: Session, action: string, entityId: string, before: unknown, after: unknown) {
   await currentDb().insert(auditEvents).values({ actorId: session.userId, action, entity: "kpi_set", entityId, before: before ?? null, after: after ?? null });
@@ -217,7 +215,7 @@ async function computeScorecard(employee: { id: string; userId: string | null; d
   const set = await setForRoles(roleCodes, setId);
   if (!set) return { set: null, card: null, measurements: {} as Record<string, unknown> };
   const items = await currentDb().select().from(kpiItems).where(eq(kpiItems.setId, set.id)).orderBy(asc(kpiItems.sortOrder));
-  const ctx: MetricContext = { employeeIds: [employee.id], departments: employee.department ? [employee.department] : [], period, today: today() };
+  const ctx: MetricContext = { employeeIds: [employee.id], departments: employee.department ? [employee.department] : [], period, today: await reportingDate() };
   const inputs = [];
   for (const item of items) {
     inputs.push({

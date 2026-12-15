@@ -9,6 +9,8 @@ import { decideDateChange, listDateChanges, listIncidents, recordIncident, reque
 import { landingFor, TENANT_GRANTS } from "@/server/permissions";
 import { approveTarget, saveTarget, targetChoices } from "@/server/sales/operations";
 import { deleteTableView, listTableViews, saveTableView } from "@/server/table-views";
+import { measure } from "@/server/performance/metrics";
+import { withTenant } from "@/server/tenant";
 import {
   employeeScorecard, getKpiSet, listKpiSets, loadDraftKpiSets, newKpiVersion, recordScorecardSnapshot, reviewScorecardSnapshot, teamScorecards, transitionKpiSet, updateKpiItem,
 } from "@/server/performance/kpis";
@@ -293,5 +295,55 @@ describe("targets and saved table views", () => {
     expect(await listTableViews(seller, "crm.leads")).toHaveLength(2);
     await deleteTableView(seller, { viewKey: "crm.leads", id: mine[0].id });
     expect(await listTableViews(seller, "crm.leads")).toHaveLength(1);
+  });
+});
+
+describe("KPI measurement defects (gap closure phase 1)", () => {
+  const p2 = period(-2);
+  const p1 = period(-1);
+  const ctx = (period: string) => ({ employeeIds: [people.eventseller.employeeId], departments: [], period, today: "2099-01-01" });
+  const run = (key: string, period: string) => withTenant(people.eventseller.session, () => measure(key, ctx(period)));
+  let leadId = "";
+
+  beforeAll(async () => {
+    const admin = postgres(databaseUrl, { max: 1 });
+    await admin`select set_config('app.current_org', ${org}, false)`;
+    const [customer] = await admin<{ id: string }[]>`select id from customers where organization_id = ${org} limit 1`;
+    const [pipeline] = await admin<{ id: string }[]>`select id from pipelines where organization_id = ${org} limit 1`;
+    const [open] = await admin<{ id: string }[]>`select id from pipeline_stages where pipeline_id = ${pipeline.id} and key = 'new'`;
+    const [won] = await admin<{ id: string }[]>`insert into pipeline_stages (organization_id, pipeline_id, key, name, kind) values (${org}, ${pipeline.id}, 'won', 'Won', 'won') returning id`;
+    const [lead] = await admin<{ id: string }[]>`insert into leads (organization_id, business_number, customer_id, assigned_employee_id, pipeline_id, stage_id, title, status, created_at, updated_at)
+      values (${org}, 'LD-GAP-1', ${customer.id}, ${people.eventseller.employeeId}, ${pipeline.id}, ${won.id}, 'Gap lead', 'won', ${`${p2}-02T10:00:00Z`}, ${`${p1}-03T10:00:00Z`}) returning id`;
+    leadId = lead.id;
+    await admin`insert into lead_stage_events (organization_id, lead_id, from_stage_id, to_stage_id, created_at) values (${org}, ${lead.id}, ${open.id}, ${won.id}, ${`${p2}-15T10:00:00Z`})`;
+    await admin`insert into sales_targets (organization_id, scope, employee_id, period_label, target_type, target_value, status) values (${org}, 'employee', ${people.eventseller.employeeId}, ${p2}, 'Sales', 1000, 'approved')`;
+    await admin`insert into sales_invoices (organization_id, department, invoice_number, source_sheet, amount, crm_lead_id, review_state) values (${org}, 'Events', 'INV-GAP-1', 'test', 500, ${lead.id}, 'approved')`;
+    await admin`insert into follow_ups (organization_id, lead_id, employee_id, scheduled_on, completed_at) values
+      (${org}, ${lead.id}, ${people.eventseller.employeeId}, ${`${p2}-10`}, ${`${p2}-09T09:00:00Z`}),
+      (${org}, ${lead.id}, ${people.eventseller.employeeId}, ${`${p2}-10`}, ${`${p2}-10T09:00:00Z`}),
+      (${org}, ${lead.id}, ${people.eventseller.employeeId}, ${`${p2}-20`}, ${`${p2}-20T22:30:00Z`})`;
+    await admin`update organizations set reporting_timezone = 'Africa/Cairo' where id = ${org}`;
+    await admin.end({ timeout: 5 });
+  });
+
+  it("reports no data, not 0%, when approved invoices have no reporting period", async () => {
+    const result = await run("individual_target", p2);
+    expect(result.value).toBeNull();
+    expect(result.note).toContain("reporting period");
+  });
+
+  it("counts one due pair per lead and due date, and judges on-time in the organization timezone", async () => {
+    const result = await run("followup_compliance", p2);
+    expect(result.denominator).toBe("2");
+    expect(result.numerator).toBe("1");
+    expect(result.value).toBe("50.00");
+  });
+
+  it("keeps a won lead in the month it was won after a later edit", async () => {
+    expect(leadId).not.toBe("");
+    const won = await run("conversion_rate", p2);
+    expect(won.denominator).toBe("1");
+    expect(won.value).toBe("100.00");
+    expect((await run("conversion_rate", p1)).value).toBeNull();
   });
 });

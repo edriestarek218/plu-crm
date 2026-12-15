@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { departments, employees, followUps, leads, operationalHandovers, operationalIncidents, salesInvoices, salesTargets, tasks } from "../db/schema";
+import { departments, employees, followUps, leadStageEvents, leads, operationalHandovers, operationalIncidents, organizations, pipelineStages, salesInvoices, salesTargets, tasks } from "../db/schema";
 import { excludedDispositionSql } from "../finance/duplicates";
 import { currentDb } from "../tenant";
 import { countsAsException, incidentCap, percent, periodRange, type Measurement } from "./scoring";
@@ -19,6 +19,11 @@ export const METRICS: Record<string, { label: string; unit: Measurement["unit"];
   recorded_handover_completion: { label: "Handovers documented and complete", unit: "percent", description: "Handovers you recorded in the period that are complete.", source: "operational_handovers" },
 };
 
+async function reportingZone() {
+  const [org] = await currentDb().select({ zone: organizations.reportingTimezone }).from(organizations).where(sql`${organizations.id} = app_current_org()`).limit(1);
+  return org?.zone || "UTC";
+}
+
 function none(note: string, unit: Measurement["unit"] = "percent"): Measurement {
   return { value: null, numerator: null, denominator: null, unit, note };
 }
@@ -27,11 +32,16 @@ async function approvedSalesAmount(ctx: MetricContext, scope: "employee" | "depa
   const leadFilter = scope === "employee"
     ? inArray(leads.assignedEmployeeId, ctx.employeeIds)
     : inArray(leads.departmentId, currentDb().select({ id: departments.id }).from(departments).where(or(inArray(departments.name, ctx.departments), inArray(departments.key, ctx.departments))));
-  const [row] = await currentDb().select({ total: sql<string>`coalesce(sum(${salesInvoices.amount}), 0)::text`, n: sql<number>`count(*)::int` })
+  const inPeriod = sql`${salesInvoices.reportingPeriod} = ${ctx.period}`;
+  const [row] = await currentDb().select({
+    total: sql<string>`coalesce(sum(${salesInvoices.amount}) filter (where ${inPeriod}), 0)::text`,
+    n: sql<number>`(count(*) filter (where ${inPeriod}))::int`,
+    unassigned: sql<number>`(count(*) filter (where ${salesInvoices.reportingPeriod} is null))::int`,
+  })
     .from(salesInvoices)
     .innerJoin(leads, eq(leads.id, salesInvoices.crmLeadId))
-    .where(and(eq(salesInvoices.reviewState, "approved"), excludedDispositionSql, eq(salesInvoices.reportingPeriod, ctx.period), leadFilter));
-  return { total: row?.total ?? "0", invoices: row?.n ?? 0 };
+    .where(and(eq(salesInvoices.reviewState, "approved"), excludedDispositionSql, leadFilter));
+  return { total: row?.total ?? "0", invoices: row?.n ?? 0, unassignedPeriod: row?.unassigned ?? 0 };
 }
 
 async function approvedTarget(ctx: MetricContext, scope: "employee" | "department") {
@@ -57,6 +67,7 @@ async function targetAchievement(ctx: MetricContext, scope: "employee" | "depart
   const target = await approvedTarget(ctx, scope);
   if (target.lte(0)) return none(`No approved ${scope === "employee" ? "individual" : "department"} sales target for ${ctx.period}.`);
   const sales = await approvedSalesAmount(ctx, scope);
+  if (sales.invoices === 0 && sales.unassignedPeriod > 0) return none(`${sales.unassignedPeriod} approved invoices have no reporting period yet (period rule D10 is open), so achievement is not measured.`);
   if (sales.invoices === 0) return { value: "0.00", numerator: "0", denominator: target.toFixed(2), unit: "percent", note: `No finance-approved invoices linked to CRM leads for ${ctx.period}.` };
   return { value: new Decimal(sales.total).div(target).mul(100).toFixed(2), numerator: new Decimal(sales.total).toFixed(2), denominator: target.toFixed(2), unit: "percent", note: `${sales.invoices} approved invoices` };
 }
@@ -70,17 +81,26 @@ export async function measure(metricKey: string, ctx: MetricContext): Promise<Me
   if (ids.length === 0) return none("No employee record is linked to this account.", METRICS[metricKey].unit);
   const upTo = ctx.today < end ? ctx.today : end;
   if (metricKey === "followup_compliance") {
+    // One due item per lead and due date (E39): the same pair logged twice counts once, and is on time if any entry was.
+    const zone = await reportingZone();
+    const pair = sql`(coalesce(${followUps.leadId}::text, ${followUps.customerId}::text, ${followUps.id}::text), ${followUps.scheduledOn})`;
     const [row] = await currentDb().select({
-      due: sql<number>`count(*)::int`,
-      onTime: sql<number>`(count(*) filter (where ${followUps.completedAt} is not null and ${followUps.completedAt}::date <= ${followUps.scheduledOn}))::int`,
+      due: sql<number>`count(distinct ${pair})::int`,
+      onTime: sql<number>`(count(distinct ${pair}) filter (where ${followUps.completedAt} is not null and (${followUps.completedAt} at time zone ${zone})::date <= ${followUps.scheduledOn}))::int`,
     }).from(followUps).where(and(inArray(followUps.employeeId, ids), gte(followUps.scheduledOn, start), lt(followUps.scheduledOn, end), sql`${followUps.scheduledOn} <= ${upTo}::date`));
     return percent(row?.onTime ?? 0, row?.due ?? 0);
   }
   if (metricKey === "conversion_rate") {
+    // Close date = the latest move into a won/lost stage, in the reporting timezone. Imported leads without a stage event fall back to updated_at.
+    const zone = await reportingZone();
+    const closedEvent = currentDb().select({ at: sql`max(${leadStageEvents.createdAt})` }).from(leadStageEvents)
+      .innerJoin(pipelineStages, eq(pipelineStages.id, leadStageEvents.toStageId))
+      .where(and(eq(leadStageEvents.leadId, leads.id), inArray(pipelineStages.kind, ["won", "lost"])));
+    const closedOn = sql`((coalesce((${closedEvent}), ${leads.updatedAt})) at time zone ${zone})::date`;
     const [row] = await currentDb().select({
       closed: sql<number>`count(*)::int`,
       won: sql<number>`(count(*) filter (where ${leads.status} = 'won'))::int`,
-    }).from(leads).where(and(inArray(leads.assignedEmployeeId, ids), inArray(leads.status, ["won", "lost"]), gte(leads.updatedAt, new Date(`${start}T00:00:00Z`)), lt(leads.updatedAt, new Date(`${end}T00:00:00Z`))));
+    }).from(leads).where(and(inArray(leads.assignedEmployeeId, ids), inArray(leads.status, ["won", "lost"]), sql`${closedOn} >= ${start}::date`, sql`${closedOn} < ${end}::date`));
     return percent(row?.won ?? 0, row?.closed ?? 0);
   }
   if (metricKey === "new_qualified_leads") {
