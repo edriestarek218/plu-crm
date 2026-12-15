@@ -32,6 +32,7 @@ import { executeClaimedJob } from "@/server/jobs/run";
 import { TENANT_GRANTS } from "@/server/permissions";
 import { currentDb, withTenant } from "@/server/tenant";
 import { listExternalOrders, matchCustomerReference, recordEvidence, recordExternalOrder, recordHandover, reviewEvidence, saveTarget } from "@/server/sales/operations";
+import { globalRoles } from "@/test/roles";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
 let devOrg = "";
@@ -56,7 +57,7 @@ beforeAll(async () => {
   devOrg = orgs.find((org) => org.key === "plu-dev")?.id ?? "";
   labOrg = orgs.find((org) => org.key === "isolation-lab")?.id ?? "";
   await admin`select set_config('app.current_org', ${devOrg}, false)`;
-  await admin`delete from leads where business_number = 'LD-P9-1'`;
+  await admin`delete from leads where business_number like 'LD-P9-%'`;
   await admin`delete from jobs where idempotency_key = 'phase09-reconcile'`;
   await admin`TRUNCATE TABLE external_order_refs, operational_evidence, operational_handovers, sales_targets, integration_outbox RESTART IDENTITY CASCADE`;
   await admin`delete from organization_memberships where user_id in (select id from users where email like '%@phase09.plu')`;
@@ -66,7 +67,7 @@ beforeAll(async () => {
   await admin.end({ timeout: 5 });
   await appSql`select set_config('app.current_org', ${devOrg}, false)`;
   const passwordHash = await bcrypt.hash("test-password", 4);
-  await db.insert(roles).values([{ code: "owner" }, { code: "finance" }, { code: "sales" }]).onConflictDoNothing();
+  await globalRoles(["owner", "finance", "sales"]);
   const insertedRoles = await db.select().from(roles);
   const roleId = Object.fromEntries(insertedRoles.map((role) => [role.code, role.id]));
   const inserted = await db.insert(users).values([
@@ -113,11 +114,11 @@ it("does not merge an ambiguous customer name and does not link a name without c
     const [exact] = await currentDb().insert(customers).values({ displayName: "Exact Ref" }).returning();
     await currentDb().insert(customerExternalRefs).values({ customerId: exact.id, sourceLabel: "erp", externalId: `CUST-${stamp}`, entityType: "customer" });
   });
-  const ambiguous = await matchCustomerReference(sales, { displayName: "Shared Name" });
+  const ambiguous = await matchCustomerReference(owner, { displayName: "Shared Name" });
   expect(ambiguous.ok && ambiguous.state).toBe("ambiguous");
-  const named = await recordExternalOrder(sales, { sourceSystem: "erp", externalOrderId: `P9-NAME-${stamp}`, customerName: "Only Name" });
+  const named = await recordExternalOrder(owner, { sourceSystem: "erp", externalOrderId: `P9-NAME-${stamp}`, customerName: "Only Name" });
   expect(named.ok).toBe(false);
-  const exact = await recordExternalOrder(sales, { sourceSystem: "erp", externalOrderId: `P9-EXACT-${stamp}`, externalCustomerSource: "erp", externalCustomerId: `CUST-${stamp}` });
+  const exact = await recordExternalOrder(owner, { sourceSystem: "erp", externalOrderId: `P9-EXACT-${stamp}`, externalCustomerSource: "erp", externalCustomerId: `CUST-${stamp}` });
   expect(exact.ok).toBe(true);
   const stored = await listExternalOrders(owner);
   expect(stored?.find((row) => row.externalOrderId === `P9-EXACT-${stamp}`)?.customerId).toBeTruthy();
@@ -207,4 +208,13 @@ it("still completes a fenced finance job after the sales migration", async () =>
   if (claimed) await executeClaimedJob(claimed);
   const [done] = await withTenant(owner, async () => currentDb().select().from(jobs).where(eq(jobs.idempotencyKey, "phase09-reconcile")));
   expect(done?.status).toBe("completed");
+});
+
+it("rejects a malformed customer or lead id instead of failing in the database", async () => {
+  const badCustomer = await recordExternalOrder(sales, { sourceSystem: "erp", externalOrderId: `P9-BAD-C-${stamp}`, customerId: "not-a-uuid" });
+  expect(badCustomer).toMatchObject({ ok: false });
+  expect((badCustomer as { error: string }).error).toMatch(/customer/i);
+  const badLead = await recordExternalOrder(sales, { sourceSystem: "erp", externalOrderId: `P9-BAD-L-${stamp}`, leadId: "LD-123" });
+  expect(badLead).toMatchObject({ ok: false });
+  expect((badLead as { error: string }).error).toMatch(/lead/i);
 });

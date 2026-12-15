@@ -13,8 +13,8 @@ export const CUSTOMER_COLUMNS: ListColumn[] = [
   { key: "phone", label: "Phone", type: "text" },
   { key: "updated", label: "Updated", type: "date" },
 ];
-export const CUSTOMER_FILTERS = ["name", "kind", "status", "email", "phone", "updated", "assigned", "department", "archived"];
-const CUSTOMER_LEGACY = { kind: "kind", status: "status", assigned: "assigned", department: "department", archived: "archived" };
+export const CUSTOMER_FILTERS = ["name", "kind", "status", "email", "phone", "updated", "assigned", "department", "group", "archived"];
+const CUSTOMER_LEGACY = { kind: "kind", status: "status", assigned: "assigned", department: "department", group: "group", archived: "archived" };
 
 export function customerTableQuery(params: SearchParamsLike) {
   return parseTableQuery(params, { filters: CUSTOMER_FILTERS, sorts: [...CUSTOMER_SORTS], defaultSort: null, legacy: CUSTOMER_LEGACY });
@@ -29,6 +29,7 @@ export function customerListQuery(table: TableQuery): CustomerListQuery {
     statuses: selectValues(f.status),
     assignedIds: selectValues(f.assigned),
     departments: selectValues(f.department),
+    group: selectValues(f.group)?.[0],
     archived: f.archived === "yes" ? "yes" : undefined,
     name: f.name,
     email: f.email,

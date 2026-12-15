@@ -1,11 +1,11 @@
-import { getSession } from "@/server/auth";
+import { integrationSession } from "@/server/integration/tokens";
 import { crmOrderReferenceRequest } from "@/server/integration/contracts";
 import { recordExternalOrder } from "@/server/sales/operations";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const session = await getSession();
+  const session = await integrationSession(request);
   if (!session?.organizationId) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = crmOrderReferenceRequest.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Send a valid requested order reference. ERP confirmation requires a verified provider adapter." }, { status: 400 });

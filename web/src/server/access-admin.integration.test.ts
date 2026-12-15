@@ -58,7 +58,7 @@ describe("owner administration", () => {
 
   it("creates an employee account linked to a stable employee record and audits it", async () => {
     const created = await createMember(owner, { name: "Lab seller", email: `seller@${domain}`, password: "", roleCode: "sales" });
-    expect(created.ok).toBe(true);
+    expect(created).toMatchObject({ ok: true });
     if (!created.ok) return;
     sellerId = created.id;
     expect(created.employeeId).toMatch(/^[0-9a-f-]{36}$/);

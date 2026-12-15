@@ -20,6 +20,7 @@ import { leadChoices } from "@/server/crm/leads";
 import { ticketsForCustomer } from "@/server/crm/tickets";
 import { tasksForCustomer } from "@/server/crm/work";
 import { whatsappManualReplyReady, whatsappReceiveReady } from "@/server/crm/whatsapp";
+import { emailReady } from "@/server/crm/email";
 
 type SearchParams = { c?: string; view?: string; q?: string; channel?: string; priority?: string; page?: string; before?: string; error?: string; saved?: string };
 
@@ -331,6 +332,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     const assigneeLabel = unassigned ? "Unassigned" : mine ? "You" : personName(conversation.assignedEmployeeId) || "Another employee";
     // Live sending exists only for a connected, configured WhatsApp channel. Everything else records locally.
     const live = detail.channelKey === "whatsapp" && detail.connectionState === "connected" && whatsappManualReplyReady();
+    const emailLive = detail.channelKey === "email" && detail.connectionState === "connected" && emailReady();
     const local = detail.connectionState === "local";
     const blockedReason = !canWriteMessages
       ? "You do not have permission to write messages."
@@ -339,7 +341,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         : `Assigned to ${assigneeLabel}. Only the assignee can reply. Take over or ask for a transfer.`;
     const deliveryNote = live
       ? "Sends through WhatsApp. Free-text replies are accepted within 24 hours of the customer's last message."
-      : local
+      : emailLive
+        ? "Sends by email to the customer's address."
+        : local
         ? "Recorded in PLU only. Nothing is delivered to the customer."
         : `${detail.channelName} delivery is off. Replies are recorded in PLU only and are not delivered.`;
     const canClaim = canWriteMessages && hasGrant(session, "crm.conversations", "write") && Boolean(myEmployeeId) && unassigned && !aiMode;
@@ -358,7 +362,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           <MessageComposer
             conversationId={conversation.id}
             version={conversation.assignmentVersion}
-            transport={live ? "whatsapp" : "local"}
+            transport={live ? "whatsapp" : emailLive ? "email" : "local"}
             canSend={canWriteMessages && mine}
             canDraft={canWriteMessages && local}
             blockedReason={blockedReason}
@@ -411,6 +415,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <div className="inbox-top-links">
           {hasGrant(session, "crm.conversations", "write") ? <Link href="/crm/inbox/new">Record a conversation</Link> : null}
           {hasGrant(session, "crm.channels", "read") ? <Link href="/crm/channels">Channels</Link> : null}
+          {/* A file download, not a page: a plain link so the browser saves it. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           {canExportInbox(session) ? <a href="/crm/inbox/export">Export inbox (.xlsx)</a> : null}
           {detail && canExportInbox(session) ? <a href={`/crm/inbox/export?conversation=${detail.conversation.id}`}>Export this chat</a> : null}
         </div>

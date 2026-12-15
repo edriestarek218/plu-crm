@@ -281,6 +281,12 @@ The Operations workspace (`/operations`) follows the client's operations workboo
 
 - **Incident log** (`/operations/incidents`): log an incident with its severity, and whether it was preventable, substantiated, a client complaint, or had a financial impact. The workbook's KPI cap is 100% for Minor, 70% for Major and 0% for Critical. It only applies when the incident is both preventable and substantiated, and only after a manager verifies it.
 - **Event date changes** (`/operations/date-changes`): an operations member requests a date change, the system checks for conflicts, and an operations manager approves it.
+- **Structured handover** (`/sales/handover/[id]`, JD §4.4): Sales fills the brief (customer, order number, service, specification, quantity, date and time, location, approved price and discount, payment, special requirements) and submits it. Operations accepts it or returns it with a list of gaps. Nobody reviews their own submission.
+- **Quality and technical approval** (`/operations/quality`, JD §4.2, §4.5): per-department approval by holders of `operations.technical_approval` in that department or a manager-appointed alternate; never automatic, never by the requester. Flowers and Events checklists (pass, fail or N/A) cannot be completed with a required item unanswered; managers edit the templates.
+- **Materials and waste** (`/operations/materials`, JD §4.3): consumption, waste, damage and extra-cost entries, verified by a manager. Verified waste feeds E65; the ratio stays blank because supply purchases are ERP data.
+- **Training** (`/operations/training`): competencies per employee with level, target date and status, signed off by a manager.
+- **Daily update** (`/daily-update`, JD §6): one end-of-day update per person per day; reviewers see their department and who is missing.
+- **Commission draft and queries** (`/me/commission`, `/sales/commission`, JD §3): target commission on employee targets, the E92–E94 draft (tiers, target commission × multiplier, 50/50 team-leader split) labelled "Draft — needs owner approval (Q-01). Not payable." and never written to payroll, and a query process (open → answered → resolved or rejected, or withdrawn).
 
 ### 3.13 Marketing
 
@@ -292,6 +298,7 @@ The Operations workspace (`/operations`) follows the client's operations workboo
 - **Monthly spend** is entered with evidence and **verified by finance** before it counts.
 - **Lead registry**: each lead gets one verified acquisition source.
 - **Cost per lead** uses only verified spend and verified attributions. It stays blank until both exist.
+- **Outreach** (`/marketing/outreach`): message templates (approval recorded by the owner), saved audiences that only reach consenting, live customers, and WhatsApp or email campaign sends run by the background worker, one message per customer per send, with sent / delivered / read / failed counts. WhatsApp campaigns also need the owner's switch.
 
 ### 3.14 Partner control
 
@@ -666,9 +673,16 @@ The web app reads `web/.env.local`. The template is [`web/.env.example`](web/.en
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | `postgresql://plu:plu-dev-password@localhost:5433/plu` | Admin and migration connection |
-| `APP_DATABASE_URL` | Derived from `DATABASE_URL` as role `plu_app` | Least-privilege runtime connection |
-| `AUTH_SECRET` | — (required) | JWT signing secret |
+| `APP_DATABASE_URL` | Derived from `DATABASE_URL` as role `plu_app` (development only; required in production) | Least-privilege runtime connection |
+| `AUTH_SECRET` | — (required) | JWT signing secret. In production it must be at least 32 characters and not the development default, or the server refuses to start a session. |
+| `PLU_ALLOW_DEV_SECRETS` | unset | `true` allows the development `AUTH_SECRET` and `plu_app` password in a production build. Set only by the local Compose stack and the e2e suite. |
 | `AUTH_COOKIE_SECURE` | `true` in production | Set to `false` for plain-HTTP local runs |
+| `PLU_FILE_STORAGE_DIR` | `web/storage/files` (`/app/storage/files` in Compose, volume `plu-files`) | Uploaded files and logos, each stored under a uuid name |
+| `PLU_FILE_MAX_MB` | `20` | Largest accepted upload |
+| `PLU_BACKUP_DIR` | `web/storage/backups` (`/app/storage/backups` in Compose, volume `plu-backups`) | Where the worker writes daily `pg_dump` files. `pg_dump` 16 must be on the worker's `PATH`. See [`docs/runbooks/BACKUP_RESTORE.md`](docs/runbooks/BACKUP_RESTORE.md). |
+| `PLU_BACKUP_RETENTION_DAYS` | `14` | Older `plu-*.dump` files are deleted after each successful backup |
+| `PLU_OUTBOX_WEBHOOK_URL` | unset | The worker posts `integration_outbox` events here; unset leaves them pending |
+| `PLU_OUTBOX_WEBHOOK_SECRET` | unset | When set, each delivery carries `X-PLU-Signature: sha256=<HMAC of the body>` |
 | `EXTRACTION_ONLY_MODE` | `true` | Store inbound messages and stage extraction only. While on, auto-tickets and every AI feature are forced off. |
 | `WHATSAPP_ENABLED` | `false` | Master switch for the WhatsApp Cloud API |
 | `WHATSAPP_RECEIVE_ENABLED` | `true` | Accept inbound webhooks when enabled |
@@ -680,6 +694,10 @@ The web app reads `web/.env.local`. The template is [`web/.env.example`](web/.en
 | `WHATSAPP_GRAPH_VERSION` | `v21.0` | Graph API version |
 | `WHATSAPP_ORGANIZATION_KEY` | `plu-dev` | Organization that receives inbound conversations |
 | `WHATSAPP_GROK_ENABLED`, `XAI_MODEL`, `XAI_API_KEY` | `false`, `grok-4.7`, empty | Optional xAI extraction for order intake |
+| `EMAIL_ENABLED` | `false` | Must be `true` to send email (inbox replies and email campaigns). When off, sending is refused with a message, never dropped. |
+| `SMTP_URL`, `EMAIL_FROM` | empty | Any SMTP provider, e.g. `smtps://user:pass@smtp.example.com:465`, and the From address. Both are required to send. |
+| `EMAIL_INBOUND_SECRET` | empty | Shared secret for `POST /api/email/inbound` (header `x-plu-inbound-secret`). Empty refuses all inbound mail. |
+| `EMAIL_ORGANIZATION_KEY` | `plu-dev` | Organization that receives inbound email |
 | `AI_EXTRACTION_ENABLED`, `AI_TICKET_POPULATION_ENABLED`, `AI_AUTO_REPLY_ENABLED`, `AI_COPILOT_ENABLED`, `GROQ_ENABLED`, `GROQ_API_KEY` | `false` | Other AI features. All stay off until approved. |
 
 Rust backend variables: `PLU_API_BIND` (default `127.0.0.1:8080`), `PLU_POOL_MAX` (10), `PLU_POOL_ACQUIRE_TIMEOUT_SECS` (10), `PLU_STATEMENT_TIMEOUT_MS` (90000), and `APP_DATABASE_URL` / `DATABASE_URL`.
@@ -748,6 +766,7 @@ Most of the UI uses Server Actions, which are not a public API. The public HTTP 
 | `GET /api/health` | Health check |
 | `GET /api/events` | Authenticated tenant change stream (server-sent events) |
 | `GET/POST /api/webhooks/whatsapp` | Meta webhook (disabled unless `WHATSAPP_ENABLED=true`) |
+| `POST /api/email/inbound` | Inbound email as JSON `{ from, to, subject, text, messageId }`, authenticated by `x-plu-inbound-secret` |
 | `/api/integration/v1/customers` | **Implemented** (cookie session) |
 | `/api/integration/v1/orders` | **Implemented** (cookie session) |
 | `/api/integration/v1/products`, `prices`, `stock`, `payments`, `costs` | Proposed contracts for the ERP partner. **Not implemented.** |
@@ -820,6 +839,8 @@ These items are waiting on the client, not on engineering. Nothing has been gues
 | D6 | Chocolate line-total formulas | Approval to publish `EQ-FIN-CHOC-001` and `EQ-FIN-CHOC-002` |
 | BM-1 | Arabic | Shell and layout are RTL. Page bodies are still English. |
 | Access | The generic Employee template can read the inbox, leads and tickets | Owner review before narrowing it |
+
+Gap closure is tracked in [`TECH_PLAN_GAP_CLOSURE.md`](TECH_PLAN_GAP_CLOSURE.md). Phase 1 (defects) is recorded in [`docs/finalization/PHASE1_GAP_FIXES.md`](docs/finalization/PHASE1_GAP_FIXES.md).
 
 Not built yet: subscription interest (FL-12), the PR tracker (MK-4), and in-app help (BM-6). The full list is in [`docs/finalization/REQUIREMENTS_TRACEABILITY_MATRIX.md`](docs/finalization/REQUIREMENTS_TRACEABILITY_MATRIX.md) and [`docs/OPEN_BUSINESS_DECISIONS.md`](docs/OPEN_BUSINESS_DECISIONS.md).
 

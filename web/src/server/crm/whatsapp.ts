@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { sql as pg } from "../db";
-import { channels, communicationIdentities, conversationEvents, conversations, customerActivities, employees, messages } from "../db/schema";
+import { campaignRecipients, channels, communicationIdentities, conversationEvents, conversations, customerActivities, employees, messages } from "../db/schema";
 import { finishIdempotency, noteChange, releaseIdempotency, reserveIdempotency } from "../ops/changes";
 import { currentDb, withOrganization, withTenant } from "../tenant";
 import { whatsappManualReplyEnabled, whatsappReceiveEnabled } from "./features";
@@ -189,7 +189,8 @@ async function storeIncoming(organizationId: string, channelId: string, message:
 async function applyStatus(status: WebhookStatus) {
   if (!status.id || !status.status) return false;
   const [message] = await currentDb().select().from(messages).where(eq(messages.externalRef, status.id)).limit(1);
-  if (!message || message.externalDelivery === "failed") return false;
+  if (!message) return applyCampaignStatus(status.id, status.status, status.errors?.[0]?.message || status.errors?.[0]?.title);
+  if (message.externalDelivery === "failed") return false;
   if (status.status !== "failed" && (DELIVERY_RANK[status.status] ?? -1) <= (DELIVERY_RANK[message.externalDelivery] ?? -1)) return false;
   const reason = status.errors?.[0]?.message || status.errors?.[0]?.title;
   await currentDb().update(messages).set({
@@ -197,6 +198,16 @@ async function applyStatus(status: WebhookStatus) {
     provenance: status.status === "failed" ? `${message.provenance} WhatsApp reported a failure: ${reason ?? "no reason given"}.` : message.provenance,
   }).where(eq(messages.id, message.id));
   await noteChange("message", message.id, "updated", 1);
+  return true;
+}
+
+/** Campaign sends have no conversation message; their delivery status lives on the recipient row. */
+async function applyCampaignStatus(externalRef: string, status: string, reason: string | undefined) {
+  const [recipient] = await currentDb().select().from(campaignRecipients).where(eq(campaignRecipients.externalRef, externalRef)).limit(1);
+  if (!recipient || recipient.status === "failed") return false;
+  if (status !== "failed" && (DELIVERY_RANK[status] ?? -1) <= (DELIVERY_RANK[recipient.status] ?? -1)) return false;
+  await currentDb().update(campaignRecipients).set({ status, error: status === "failed" ? `WhatsApp reported a failure: ${reason ?? "no reason given"}.` : recipient.error, updatedAt: new Date() })
+    .where(eq(campaignRecipients.id, recipient.id));
   return true;
 }
 
@@ -238,13 +249,22 @@ function describeSendError(error: GraphError | undefined) {
   return `WhatsApp rejected the message: ${error?.error_data?.details || error?.message || "no reason given"}`;
 }
 
-async function sendText(to: string, body: string) {
+function sendText(to: string, body: string) {
+  return postMessage(to, { type: "text", text: { body, preview_url: false } });
+}
+
+/** Sends an approved template. `to` is the international number without the leading +. */
+export function sendWhatsAppTemplate(to: string, name: string, language: string) {
+  return postMessage(to, { type: "template", template: { name, language: { code: language } } });
+}
+
+async function postMessage(to: string, content: Record<string, unknown>) {
   const settings = config();
   try {
     const response = await fetch(`https://graph.facebook.com/${settings.graphVersion}/${settings.phoneNumberId}/messages`, {
       method: "POST",
       headers: { Authorization: `Bearer ${settings.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { body, preview_url: false } }),
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, ...content }),
       signal: AbortSignal.timeout(15000),
     });
     const data = (await response.json().catch(() => ({}))) as { messages?: { id?: string }[]; error?: GraphError };

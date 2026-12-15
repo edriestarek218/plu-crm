@@ -31,6 +31,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/me", label: "My Workspace" },
       { href: "/crm/my-work", label: "My Work", rule: any("crm.tasks:read", "crm.followups:read") },
+      { href: "/daily-update", label: "Daily update", rule: any("daily_updates:write", "daily_updates:review") },
+      { href: "/files", label: "Files", rule: "files:read" },
     ],
   },
   {
@@ -48,12 +50,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/crm/leads", label: "Leads", rule: "crm.leads:read" },
       { href: "/crm/pipeline", label: "Pipeline", rule: "crm.pipeline:read" },
       { href: "/crm/tasks", label: "Tasks", rule: "crm.tasks:read" },
+      { href: "/crm/calendar", label: "Calendar", rule: any("crm.tasks:read", "crm.leads:read") },
       { href: "/crm/follow-ups", label: "Follow-ups", rule: "crm.followups:read" },
       { href: "/sales", label: "Sales operations", rule: any("sales.operations:read", "sales.orders:read") },
       { href: "/sales/orders", label: "Order references", rule: "sales.orders:read" },
       { href: "/sales/evidence", label: "Evidence", rule: "sales.evidence:read" },
       { href: "/sales/handover", label: "Handover", rule: "sales.evidence:read" },
       { href: "/sales/targets", label: "Targets", rule: "sales.targets:read" },
+      { href: "/sales/commission", label: "Team commission (draft)", rule: any("sales.targets:write", "commission.disputes:review") },
     ],
   },
   {
@@ -65,7 +69,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/crm/notifications", label: "Notifications", rule: "crm.notifications:read", railHidden: true },
     ],
   },
-  { key: "Marketing", label: "Marketing", items: [{ href: "/marketing", label: "Campaigns", rule: "marketing.campaigns:read" }] },
+  {
+    key: "Marketing",
+    label: "Marketing",
+    items: [
+      { href: "/marketing", label: "Campaigns", rule: "marketing.campaigns:read" },
+      { href: "/marketing/outreach", label: "Outreach", rule: "marketing.templates:read" },
+    ],
+  },
   { key: "Partners", label: "Partners", items: [{ href: "/partners", label: "Partner cases", rule: "partners.cases:read" }] },
   {
     key: "Operations",
@@ -74,6 +85,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/operations", label: "Operations", rule: "operations.workspace:read" },
       { href: "/operations/incidents", label: "Incident log", rule: all("operations.workspace:read", "operations.incidents:read") },
       { href: "/operations/date-changes", label: "Date changes", rule: all("operations.workspace:read", "operations.date_changes:read") },
+      { href: "/operations/quality", label: "Quality and approval", rule: "operations.workspace:read" },
+      { href: "/operations/materials", label: "Materials and waste", rule: "operations.workspace:read" },
+      { href: "/operations/training", label: "Training", rule: "operations.workspace:read" },
     ],
   },
   {
@@ -99,8 +113,11 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/performance", label: "Scorecards", rule: all("performance.scorecards:read", any("performance.scorecards:department", "performance.scorecards:tenant")) },
       { href: "/performance/kpis", label: "KPI policies", rule: "performance.kpis:read" },
+      { href: "/performance/equations", label: "Equation library", rule: "performance.kpis:read" },
       { href: "/admin/access", label: "Access", rule: "organization.users:read" },
       { href: "/admin/supervision", label: "Supervision", rule: any("crm.conversations:tenant", "organization.users:read") },
+      { href: "/requests", label: "Requests", rule: "requests:read" },
+      { href: "/admin/automation", label: "Routing and automation", rule: "crm.automation:admin" },
     ],
   },
   { key: "Reports", label: "Reports", items: [{ href: "/analytics", label: "Analytics", rule: "dashboard:read" }] },
@@ -118,6 +135,10 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/settings/organization", label: "Organization", rule: "organization.settings:read" },
       { href: "/crm/channels", label: "Channels", rule: "crm.channels:read" },
+      { href: "/admin/security/access-history", label: "Access history", rule: "organization.security:read" },
+      { href: "/admin/security/sessions", label: "Sessions", rule: "organization.security:read" },
+      { href: "/admin/integrations", label: "Integrations", rule: "integration.tokens:admin" },
+      { href: "/admin/backups", label: "Backups", rule: "organization.backups:read" },
       {
         href: "/admin/operations",
         label: "Background jobs",

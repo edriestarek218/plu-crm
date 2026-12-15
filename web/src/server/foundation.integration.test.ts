@@ -35,6 +35,7 @@ import {
 } from "@/server/formula-admin";
 import { commitImport, stageImport } from "@/server/import-workbook";
 import { crossDepartmentInvoiceReviews, invoiceMetrics, listInvoices, recalculateAll, updateManualCosts } from "@/server/invoices";
+import { globalRoles } from "@/test/roles";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
 let devOrg = "";
@@ -97,9 +98,9 @@ beforeAll(async () => {
   await admin.end({ timeout: 5 });
   await appSql`select set_config('app.current_org', ${devOrg}, false)`;
 
-  const [ownerRole] = await db.insert(roles).values({ code: "owner" }).returning();
-  const [financeRole] = await db.insert(roles).values({ code: "finance" }).returning();
-  const [salesRole] = await db.insert(roles).values({ code: "sales" }).returning();
+  const [ownerRole] = await globalRoles(["owner"]);
+  const [financeRole] = await globalRoles(["finance"]);
+  const [salesRole] = await globalRoles(["sales"]);
   const passwordHash = await bcrypt.hash("test-password", 4);
   const inserted = await db
     .insert(users)
@@ -479,7 +480,7 @@ it("rejects cross-tenant reads, writes, imports, and exports", async () => {
 
 it("keeps platform administration out of tenant invoices and payroll", async () => {
   const passwordHash = await bcrypt.hash("test-password", 4);
-  const [adminRole] = await db.insert(roles).values({ code: "platform_administrator" }).returning();
+  const [adminRole] = await globalRoles(["platform_administrator"]);
   const [adminUser] = await db
     .insert(users)
     .values({ email: "admin@test.plu", name: "Platform", passwordHash })

@@ -1,10 +1,10 @@
-import { getSession } from "@/server/auth";
+import { integrationSession } from "@/server/integration/tokens";
 import { matchCustomerReference } from "@/server/sales/operations";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const session = await getSession();
+  const session = await integrationSession(request);
   if (!session?.organizationId) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const url = new URL(request.url);
   const result = await matchCustomerReference(session, {

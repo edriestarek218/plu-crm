@@ -19,9 +19,12 @@ type SearchHit = Awaited<ReturnType<typeof globalSearchAction>>[number];
 const icons = { Dashboard: LayoutDashboard, "My Work": ListChecks, Customers: Building2, Sales: BriefcaseBusiness, Service: Headphones, Finance: CircleDollarSign, Reports: ChartNoAxesCombined, Employees: Users, Owner: Crown, Operations: Truck, Marketing: Megaphone, Partners: Handshake, Settings, Studio: SlidersHorizontal };
 
 export function Shell({
-  productName, organizationName, synthetic, userName, roleLabel, collapsed, rtl, items, workspaces, workspace, notifications, children,
+  productName, brand, organizationName, synthetic, userName, roleLabel, collapsed, rtl, items, workspaces, workspace, notifications, children,
 }: {
-  productName: string; organizationName: string | null; synthetic: boolean; userName: string; roleLabel: string; collapsed: boolean; rtl: boolean;
+  productName: string;
+  /** Organization brand; colours are validated #rrggbb values from brand_settings. */
+  brand: { logoUrl: string | null; primary: string | null; accent: string | null };
+  organizationName: string | null; synthetic: boolean; userName: string; roleLabel: string; collapsed: boolean; rtl: boolean;
   /** Entries visible to this user, already narrowed by the workspace focus. */
   items: NavEntry[];
   workspaces: { key: string; label: string }[];
@@ -58,7 +61,8 @@ export function Shell({
 
   function navigation(mobile: boolean) {
     return <>
-      <div className="rail-brand"><b>{productName}</b><span>Powered by ScorTech</span></div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className="rail-brand">{brand.logoUrl ? <img src={brand.logoUrl} alt="" className="h-8 w-8 rounded object-contain" /> : null}<b>{productName}</b><span>Powered by ScorTech</span></div>
       <nav aria-label="Workspaces">{groups.map((name) => {
         const entries = rail.filter((item) => item.group === name);
         const Icon = icons[name as keyof typeof icons] || Settings;
@@ -78,7 +82,8 @@ export function Shell({
     </>;
   }
 
-  return <div className="app-frame">
+  const brandStyle = { ...(brand.primary ? { "--emerald": brand.primary } : {}), ...(brand.accent ? { "--color-gold": brand.accent } : {}) } as React.CSSProperties;
+  return <div className="app-frame" style={brandStyle}>
     <a className="skip-link" href="#workspace">{t("Skip to content")}</a>
     <aside data-sidebar data-collapsed={collapsed} className="app-rail">{navigation(false)}</aside>
     <dialog ref={drawer} className="drawer app-rail" aria-label={t("Menu")}>{navigation(true)}</dialog>

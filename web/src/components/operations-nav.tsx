@@ -4,6 +4,9 @@ const LINKS = [
   { href: "/operations", label: "Overview" },
   { href: "/operations/incidents", label: "Incident log" },
   { href: "/operations/date-changes", label: "Date changes" },
+  { href: "/operations/quality", label: "Quality and approval" },
+  { href: "/operations/materials", label: "Materials and waste" },
+  { href: "/operations/training", label: "Training" },
   { href: "/sales/handover", label: "Handover" },
   { href: "/sales/evidence", label: "Evidence" },
 ];

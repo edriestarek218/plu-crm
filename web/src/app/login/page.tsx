@@ -1,4 +1,4 @@
-import { loginAction, setDirectionAction } from "../actions";
+import { loginAction } from "../actions";
 
 export default async function LoginPage({
   searchParams,
@@ -18,22 +18,6 @@ export default async function LoginPage({
       </section>
       <section className="flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-md">
-          <div className="mb-6 flex gap-2">
-            <form action={setDirectionAction}>
-              <input type="hidden" name="return" value="/login" />
-              <input type="hidden" name="dir" value="ltr" />
-              <button className="rounded-md px-2 py-1 text-sm" type="submit">
-                English
-              </button>
-            </form>
-            <form action={setDirectionAction}>
-              <input type="hidden" name="return" value="/login" />
-              <input type="hidden" name="dir" value="rtl" />
-              <button className="rounded-md px-2 py-1 text-sm" type="submit">
-                العربية
-              </button>
-            </form>
-          </div>
           <h1 className="font-[family-name:var(--font-display)] text-4xl text-leaf">Sign in</h1>
           <form action={loginAction} className="mt-8 grid gap-4">
             <label className="grid gap-1 text-sm">

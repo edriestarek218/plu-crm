@@ -10,6 +10,7 @@ import { customerListQuery, customerTableQuery } from "@/server/crm/list-tables"
 import { db, sql as appSql } from "@/server/db";
 import { organizationMemberships, roles, userRoles, users } from "@/server/db/schema";
 import { TENANT_GRANTS } from "@/server/permissions";
+import { globalRoles } from "@/test/roles";
 
 const session = vi.hoisted(() => ({ current: null as Session | null }));
 vi.mock("@/server/auth", () => ({ getSession: async () => session.current }));
@@ -47,7 +48,7 @@ beforeAll(async () => {
   await appSql`select set_config('app.current_org', ${devOrg}, false)`;
 
   let [role] = await db.select().from(roles).where(eq(roles.code, "owner")).limit(1);
-  if (!role) [role] = await db.insert(roles).values({ code: "owner" }).returning();
+  if (!role) [role] = await globalRoles(["owner"]);
   const email = "list-export-owner@m1.plu";
   let [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (!user) [user] = await db.insert(users).values({ email, name: "List Owner", passwordHash: await bcrypt.hash("test-password", 4) }).returning();

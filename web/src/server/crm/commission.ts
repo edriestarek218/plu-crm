@@ -21,16 +21,16 @@ export function draftPayoutRate(achievement: string) {
   return new Decimal(0);
 }
 
+/** Blank in, blank out: a missing input or a non-positive target gives null, never 0. */
 export function draftEstimatedCommission(input: {
-  approvedSales: string;
-  approvedTarget: string;
-  targetCommission: string;
+  approvedSales: string | null;
+  approvedTarget: string | null;
+  targetCommission: string | null;
 }) {
+  if (!input.approvedSales?.trim() || !input.approvedTarget?.trim() || !input.targetCommission?.trim()) return null;
   const sales = new Decimal(input.approvedSales);
   const target = new Decimal(input.approvedTarget);
-  if (target.lte(0)) {
-    return { achievement: "0", payoutRate: "0", estimatedPayout: "0", policyState: "draft" as const };
-  }
+  if (target.lte(0)) return null;
   const achievement = sales.div(target);
   const rate = draftPayoutRate(achievement.toString());
   const estimated = new Decimal(input.targetCommission).mul(rate);
@@ -62,6 +62,7 @@ export function draftTeamLeaderSplit(input: {
     approvedTarget: "1",
     targetCommission: total.mul(teamWeight).toString(),
   });
+  if (!personal || !team) return null;
   return {
     personal,
     team,

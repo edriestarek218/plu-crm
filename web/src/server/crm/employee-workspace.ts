@@ -35,7 +35,7 @@ export async function employeeWorkspaceHome(session: Session) {
     const [closedCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(and(eq(leads.assignedEmployeeId, me.id), eq(leads.status, "won")));
     const [conversationCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(conversations).where(and(eq(conversations.assignedEmployeeId, me.id), isNull(conversations.archivedAt)));
     const [ticketCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(tickets).where(and(eq(tickets.assignedEmployeeId, me.id), isNull(tickets.archivedAt)));
-    const [taskCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(tasks).where(and(eq(tasks.assignedEmployeeId, me.id), eq(tasks.status, "open")));
+    const [taskCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(tasks).where(and(eq(tasks.assignedEmployeeId, me.id), sql`${tasks.status} in ('open', 'in_progress')`));
     const [followUpCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(followUps).where(and(eq(followUps.employeeId, me.id), isNull(followUps.completedAt)));
     const [targetCount] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(salesTargets).where(eq(salesTargets.employeeId, me.id));
     const [openLeads] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(leads).where(and(eq(leads.assignedEmployeeId, me.id), eq(leads.status, "open"), isNull(leads.archivedAt)));
@@ -45,7 +45,7 @@ export async function employeeWorkspaceHome(session: Session) {
     }).from(followUps).where(and(eq(followUps.employeeId, me.id), isNull(followUps.completedAt)));
     const [taskDue] = await currentDb().select({
       overdue: sql<number>`(count(*) filter (where ${tasks.dueOn} < current_date))::int`,
-    }).from(tasks).where(and(eq(tasks.assignedEmployeeId, me.id), eq(tasks.status, "open")));
+    }).from(tasks).where(and(eq(tasks.assignedEmployeeId, me.id), sql`${tasks.status} in ('open', 'in_progress')`));
     const [department] = me.departmentId
       ? await currentDb().select({ name: departments.name }).from(departments).where(eq(departments.id, me.departmentId)).limit(1)
       : [];

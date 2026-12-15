@@ -1,6 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
-import { documentReferences, leads, salesInvoices } from "../db/schema";
+import { customers, documentReferences, leads, salesInvoices } from "../db/schema";
+import { customerVisibility } from "./customers";
+import { leadVisible } from "./leads";
 import { currentDb, withTenant } from "../tenant";
 
 export async function linkDocument(session: Session, input: { customerId?: string; leadId?: string; sourceLabel: string; documentType: string; externalId: string; invoiceId?: string; referenceDate?: string; importedValue?: string; provenance?: string }) {
@@ -11,11 +13,14 @@ export async function linkDocument(session: Session, input: { customerId?: strin
     let customerId = input.customerId || null;
     let departmentId: string | null = null;
     if (input.leadId) {
-      const [lead] = await currentDb().select().from(leads).where(eq(leads.id, input.leadId)).limit(1);
+      const [lead] = await currentDb().select().from(leads).where(and(eq(leads.id, input.leadId), await leadVisible(session))).limit(1);
       if (!lead) return { ok: false as const, error: "The lead was not found." };
       if (customerId && customerId !== lead.customerId) return { ok: false as const, error: "The lead belongs to a different customer." };
       customerId = lead.customerId;
       departmentId = lead.departmentId;
+    } else if (customerId) {
+      const [visible] = await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), await customerVisibility(session))).limit(1);
+      if (!visible) return { ok: false as const, error: "The customer was not found." };
     }
     let invoiceId: string | null = null;
     if (input.invoiceId) {
@@ -52,6 +57,8 @@ export async function documentsForCustomer(session: Session, customerId: string)
   if (!session.organizationId) return [];
   if (!hasGrant(session, "crm.customers", "read") && !hasGrant(session, "crm.leads", "read")) return [];
   return withTenant(session, async () => {
+    const [visible] = await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), await customerVisibility(session))).limit(1);
+    if (!visible) return [];
     const rows = await currentDb().select().from(documentReferences).where(eq(documentReferences.customerId, customerId));
     const showValue = hasGrant(session, "finance.invoices", "read");
     return rows.map((row) => ({ ...row, importedValue: showValue ? row.importedValue : null, invoiceId: showValue ? row.invoiceId : null }));
@@ -61,6 +68,8 @@ export async function documentsForCustomer(session: Session, customerId: string)
 export async function documentsForLead(session: Session, leadId: string) {
   if (!hasGrant(session, "crm.leads", "read")) return [];
   return withTenant(session, async () => {
+    const [visible] = await currentDb().select({ id: leads.id }).from(leads).where(and(eq(leads.id, leadId), await leadVisible(session))).limit(1);
+    if (!visible) return [];
     const rows = await currentDb().select().from(documentReferences).where(eq(documentReferences.leadId, leadId));
     const showValue = hasGrant(session, "finance.invoices", "read");
     return rows.map((row) => ({ ...row, importedValue: showValue ? row.importedValue : null, invoiceId: showValue ? row.invoiceId : null }));

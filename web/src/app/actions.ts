@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { authenticate, canSeeFinance, clearSession, canManageStudio, revokeUserSessions, setSession } from "@/server/auth";
+import { authenticate, canSeeFinance, clearSession, canManageStudio, requestMeta, revokeUserSessions, setSession } from "@/server/auth";
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { commitImport, stageImport } from "@/server/import-workbook";
@@ -36,7 +36,7 @@ export async function loginAction(formData: FormData) {
   const password = String(formData.get("password") ?? "");
   const bucket = `login:${email.trim().toLowerCase()}`;
   if (blocked(bucket, 8, 60_000)) redirect("/login?error=rate");
-  const session = await authenticate(email, password);
+  const session = await authenticate(email, password, await requestMeta());
   if (!session) {
     recordFailure(bucket, 60_000);
     redirect("/login?error=1");

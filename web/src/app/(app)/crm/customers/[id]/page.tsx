@@ -1,19 +1,26 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { archiveAddressAction, saveAddressAction, setCustomerGroupsAction } from "@/app/customer-data-actions";
 import { addNoteAction, addReferenceAction, archiveCustomerAction, saveContactAction, saveContactCustomAction, saveCustomAction, updateCustomerAction } from "@/app/crm-actions";
 import { CustomerForm } from "@/components/customer-form";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
+import { listAddresses } from "@/server/crm/addresses";
+import { customerCommerce } from "@/server/crm/customer-commerce";
 import { customerChoices, getCustomer } from "@/server/crm/customers";
+import { listGroups } from "@/server/crm/groups";
 import { documentsForCustomer } from "@/server/crm/documents";
 import { leadsForCustomer } from "@/server/crm/leads";
 import { conversationsForCustomer } from "@/server/crm/inbox";
 import { notesForCustomer, ticketsForCustomer } from "@/server/crm/tickets";
 import { followUpsForCustomer, tasksForCustomer } from "@/server/crm/work";
+import { LinkedFiles } from "@/components/linked-files";
 
 const TABS = [
   ["overview", "Overview"],
   ["contacts", "Contacts"],
+  ["addresses", "Addresses"],
+  ["orders", "Orders and invoices"],
   ["leads", "Leads"],
   ["tasks", "Tasks"],
   ["followups", "Follow-ups"],
@@ -29,7 +36,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
   if (!session) redirect("/login");
   const { id } = await params;
   const query = await searchParams;
-  const [detail, choices, relatedLeads, relatedTasks, relatedFollowUps, documents, relatedConversations, relatedTickets, serviceNotes] = await Promise.all([
+  const [detail, choices, relatedLeads, relatedTasks, relatedFollowUps, documents, relatedConversations, relatedTickets, serviceNotes, addresses, commerce, groups] = await Promise.all([
     getCustomer(session, id),
     customerChoices(session),
     leadsForCustomer(session, id),
@@ -39,6 +46,9 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
     conversationsForCustomer(session, id),
     ticketsForCustomer(session, id),
     notesForCustomer(session, id),
+    listAddresses(session, id),
+    customerCommerce(session, id),
+    listGroups(session),
   ]);
   if (!detail) redirect("/denied");
   const tab = TABS.some(([key]) => key === query.tab) ? query.tab : "overview";
@@ -47,7 +57,8 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
     <main className="mx-auto max-w-5xl">
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Customer</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">{customer.displayName}</h1>
-      <p className="mt-2 text-sm text-ink/70">{customer.kind} · {customer.status}{customer.archivedAt ? " · archived" : ""}</p>
+      <p className="mt-2 text-sm text-ink/70">{customer.kind} · {customer.status}{customer.archivedAt ? " · archived" : ""}{detail.groups.length ? ` · ${detail.groups.map((group) => group.name).join(", ")}` : ""}</p>
+      {customer.mergedIntoId ? <p className="mt-2 text-sm">This customer was merged into <Link className="text-leaf underline" href={`/crm/customers/${customer.mergedIntoId}`}>another record</Link>.</p> : null}
       {query.error ? <p className="mt-4 text-sm text-red-800">{query.error}</p> : null}
       {query.saved ? <p className="mt-4 text-sm text-leaf">Saved.</p> : null}
       <nav className="mt-6 flex flex-wrap gap-2 text-sm" aria-label="Customer sections">
@@ -73,6 +84,18 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
                   </form>
                 ))}
               </div>
+            ) : null}
+            {hasGrant(session, "crm.customers", "write") && groups.length ? (
+              <form action={setCustomerGroupsAction} className="grid gap-2">
+                <input type="hidden" name="customerId" value={customer.id} />
+                <fieldset className="flex flex-wrap gap-3 text-sm">
+                  <legend className="mb-1 text-lg text-leaf">Customer groups</legend>
+                  {groups.map((group) => (
+                    <label key={group.id} className="flex items-center gap-2"><input type="checkbox" name="groupId" value={group.id} defaultChecked={detail.groups.some((item) => item.id === group.id)} /> {group.name}</label>
+                  ))}
+                </fieldset>
+                <button className="w-fit rounded bg-leaf px-3 py-2 text-sm text-white" type="submit">Save groups</button>
+              </form>
             ) : null}
             {hasGrant(session, "crm.customers", "archive") && !customer.archivedAt ? (
               <form action={archiveCustomerAction}><input type="hidden" name="id" value={customer.id} /><button className="text-sm text-red-800 underline" type="submit">Archive customer</button></form>
@@ -111,6 +134,70 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
                 <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Add contact</button>
               </form>
             ) : null}
+          </div>
+        ) : null}
+        {tab === "addresses" ? (
+          <div className="grid gap-4">
+            {addresses.map((address) => (
+              <article key={address.id} className="rounded-lg border border-line bg-porcelain p-4 text-sm">
+                <p className="font-medium">{address.label || "Address"} {address.isDefault ? <span className="text-xs uppercase tracking-wide text-gold">Default</span> : null}</p>
+                <p className="mt-1">{[address.line1, address.area, address.city, address.governorate].filter(Boolean).join(", ")}</p>
+                {hasGrant(session, "crm.customers", "write") ? (
+                  <form action={archiveAddressAction} className="mt-2">
+                    <input type="hidden" name="id" value={address.id} />
+                    <input type="hidden" name="customerId" value={customer.id} />
+                    <button className="text-red-800 underline" type="submit">Remove address</button>
+                  </form>
+                ) : null}
+              </article>
+            ))}
+            {addresses.length === 0 ? <p className="text-sm text-ink/60">No addresses yet.</p> : null}
+            {hasGrant(session, "crm.customers", "write") ? (
+              <form action={saveAddressAction} className="grid gap-3 rounded-lg border border-line bg-porcelain p-4 sm:grid-cols-2">
+                <input type="hidden" name="customerId" value={customer.id} />
+                <label className="grid gap-1 text-sm">Label<input name="label" placeholder="Home, office…" className="rounded border border-line bg-white px-3 py-2" /></label>
+                <label className="grid gap-1 text-sm">Street address<input name="line1" required className="rounded border border-line bg-white px-3 py-2" /></label>
+                <label className="grid gap-1 text-sm">Area<input name="area" className="rounded border border-line bg-white px-3 py-2" /></label>
+                <label className="grid gap-1 text-sm">City<input name="city" className="rounded border border-line bg-white px-3 py-2" /></label>
+                <label className="grid gap-1 text-sm">Governorate<input name="governorate" className="rounded border border-line bg-white px-3 py-2" /></label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isDefault" /> Default delivery address</label>
+                <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Add address</button>
+              </form>
+            ) : null}
+          </div>
+        ) : null}
+        {tab === "orders" ? (
+          <div className="grid gap-6 text-sm">
+            <section>
+              <h2 className="text-lg text-leaf">Order references</h2>
+              {commerce?.orders ? (
+                <table className="mt-2 w-full text-start">
+                  <thead><tr className="border-b border-line text-ink/60"><th className="py-2">Order</th><th>Date</th><th>Status</th><th>Payment</th><th>Delivery</th><th>Value</th></tr></thead>
+                  <tbody>
+                    {commerce.orders.map((order) => (
+                      <tr key={order.id} className="border-b border-line/60">
+                        <td className="py-2">{order.sourceSystem} · {order.externalOrderId}</td>
+                        <td>{order.orderDate ?? ""}</td>
+                        <td>{order.orderStatus}{order.authoritative ? "" : " (unconfirmed)"}</td>
+                        <td>{order.paymentStatus}{order.amountPaid ? ` · ${order.amountPaid} paid` : ""}</td>
+                        <td>{order.deliveryStatus}</td>
+                        <td>{order.authorizedValue ?? ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : <p className="mt-2 text-ink/60">Order references are not available for this role.</p>}
+              {commerce?.orders?.length === 0 ? <p className="mt-2 text-ink/60">No order references.</p> : null}
+            </section>
+            <section>
+              <h2 className="text-lg text-leaf">Approved invoices</h2>
+              {commerce?.invoices ? (
+                <ul className="mt-2 grid gap-1">
+                  {commerce.invoices.map((invoice) => <li key={invoice.id}>{invoice.invoiceNumber} · {invoice.invoiceDate ?? ""} · {invoice.department} · {invoice.amount ?? ""}</li>)}
+                  {commerce.invoices.length === 0 ? <li className="text-ink/60">No approved invoices.</li> : null}
+                </ul>
+              ) : <p className="mt-2 text-ink/60">Invoices are visible to finance roles only.</p>}
+            </section>
           </div>
         ) : null}
         {tab === "leads" ? (
@@ -174,6 +261,7 @@ export default async function CustomerProfilePage({ params, searchParams }: { pa
                 <button className="w-fit rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Add reference</button>
               </form>
             ) : null}
+            <LinkedFiles session={session} customerId={customer.id} returnTo={`/crm/customers/${customer.id}?tab=references`} />
           </div>
         ) : null}
         {tab === "conversations" ? (

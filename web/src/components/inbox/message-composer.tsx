@@ -8,8 +8,8 @@ type Props = {
   conversationId: string;
   /** assignmentVersion at render time; the server rejects the send if ownership changed meanwhile. */
   version: number;
-  /** "whatsapp" only when the channel is connected and configured; otherwise everything records locally. */
-  transport: "whatsapp" | "local";
+  /** "whatsapp" or "email" only when that channel is connected and configured; otherwise everything records locally. */
+  transport: "whatsapp" | "email" | "local";
   /** Write grant and assigned to the signed-in employee. */
   canSend: boolean;
   /** Write grant and the local recorded channel: drafts may be saved without owning the conversation. */
@@ -49,8 +49,8 @@ export function MessageComposer({ conversationId, version, transport, canSend, c
     return { kind: "ok", message: result.notice };
   }, { kind: "idle", message: "" } as Feedback);
 
-  const label = internal ? "Add note" : draft ? "Save draft" : transport === "whatsapp" ? "Send on WhatsApp" : "Record reply";
-  const pendingLabel = internal ? "Saving" : draft ? "Saving" : transport === "whatsapp" ? "Sending" : "Recording";
+  const label = internal ? "Add note" : draft ? "Save draft" : transport === "whatsapp" ? "Send on WhatsApp" : transport === "email" ? "Send by email" : "Record reply";
+  const pendingLabel = internal ? "Saving" : draft ? "Saving" : transport !== "local" ? "Sending" : "Recording";
 
   return (
     <div className="chat-composer" data-mode={internal ? "internal" : draft ? "draft" : "reply"}>

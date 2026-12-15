@@ -20,6 +20,7 @@ function canQueue(session: Session, jobType: string) {
   if (jobType === "finance.recalculate") return hasGrant(session, "formula", "publish") || hasGrant(session, "finance.calculations", "configure");
   if (jobType === "finance.import") return hasGrant(session, "import", "commit") || hasGrant(session, "finance.invoices", "import");
   if (jobType === "finance.reconcile") return hasGrant(session, "finance.reconciliation", "write");
+  if (jobType === "campaign.send") return hasGrant(session, "marketing.sends", "write");
   return hasGrant(session, "organization.users", "read");
 }
 

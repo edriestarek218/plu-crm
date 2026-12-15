@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { moveLeadStageAction } from "@/app/crm-actions";
@@ -27,7 +28,10 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const board = pipelineId ? await pipelineBoard(session, pipelineId, { q: params.q, assigned: params.assigned, department: params.department, from: params.from, to: params.to, take }) : null;
   if (!board) redirect("/denied");
   const openStages = new Set(board.stages.filter((stage) => stage.kind === "open").map((stage) => stage.id));
-  const value = board.counts.filter((row) => openStages.has(row.stageId ?? "")).reduce((sum, row) => sum + Number(row.value || 0), 0);
+  const open = board.counts.filter((row) => openStages.has(row.stageId ?? ""));
+  const value = open.reduce((sum, row) => sum.plus(row.value || 0), new Decimal(0));
+  const weightedRows = open.filter((row) => row.weighted != null);
+  const weighted = weightedRows.length ? weightedRows.reduce((sum, row) => sum.plus(row.weighted!), new Decimal(0)).toFixed(2) : null;
   return (
     <main className="mx-auto max-w-6xl">
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Pipeline</p>
@@ -58,7 +62,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <label className="grid gap-1 text-sm">Expected to<input type="date" name="to" defaultValue={params.to ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
         <button className="rounded bg-leaf px-4 py-2 text-sm text-white" type="submit">Apply</button>
       </form>
-      <p className="mt-4 text-sm text-ink/70">{board.counts.reduce((sum, row) => sum + Number(row.n || 0), 0)} matching leads. {board.rows.length} shown. Estimated open value {value.toFixed(2)}.</p>
+      <p className="mt-4 text-sm text-ink/70">{board.counts.reduce((sum, row) => sum + Number(row.n || 0), 0)} matching leads. {board.rows.length} shown. Estimated open value {value.toFixed(2)}. Weighted by probability {weighted ?? "not set (no stage or lead probabilities)"}.{hasGrant(session, "crm.pipeline", "admin") ? <> <Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/pipeline/settings?pipeline=${encodeURIComponent(pipelineId)}`}>Pipeline settings</Link></> : null}</p>
       <p className="mt-2 flex flex-wrap gap-3 text-sm">{board.stages.map((stage) => {
         const total = Number(board.counts.find((row) => row.stageId === stage.id)?.n ?? 0);
         const shown = board.rows.filter((row) => row.lead.stageId === stage.id).length;

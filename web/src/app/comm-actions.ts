@@ -9,6 +9,7 @@ import { organizations } from "@/server/db/schema";
 import { assignConversation, canReplyToConversationId, createConversation, linkConversationCustomer, markNotificationRead, recordMessage, setConversationStatus, setHandlingMode, takeOverConversation } from "@/server/crm/inbox";
 import { addInternalNote, createTicket, createTicketTask, linkTicketConversation, updateTicket } from "@/server/crm/tickets";
 import { sendWhatsAppReply } from "@/server/crm/whatsapp";
+import { sendEmailReply } from "@/server/crm/email";
 import { currentDb, withTenant } from "@/server/tenant";
 
 async function requireUser() {
@@ -93,6 +94,14 @@ export async function sendInboxMessageAction(formData: FormData): Promise<InboxS
     if (!sent.ok) return { ok: false, error: sent.error };
     revalidatePath("/crm/inbox");
     return { ok: true, notice: "Sent to WhatsApp. Delivery status updates as WhatsApp reports it." };
+  }
+
+  if (!internal && !draft && transport === "email") {
+    // sendEmailReply checks EMAIL_ENABLED, the channel and ownership.
+    const sent = await sendEmailReply(session, { conversationId, body, idempotencyKey });
+    if (!sent.ok) return { ok: false, error: sent.error };
+    revalidatePath("/crm/inbox");
+    return { ok: true, notice: "Sent by email." };
   }
 
   const result = await recordMessage(session, {

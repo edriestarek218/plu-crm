@@ -46,13 +46,14 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
             </select>
           </label>
           <label>Value<input name="targetValue" required inputMode="decimal" placeholder="e.g. 150000" /></label>
+          <label>Target commission <span className="text-xs text-ink/55">(employee scope; optional, EGP)</span><input name="targetCommission" inputMode="decimal" placeholder="Blank if not agreed" /></label>
           <div><SubmitButton label="Save draft" className="btn" /></div>
         </form>
       ) : null}
       {rows.length === 0 ? <p className="empty-state mt-6">No targets have been entered.</p> : (
         <div className="mt-6 overflow-x-auto">
           <table className="directory-table">
-            <thead><tr><th>Period</th><th>Scope</th><th>For</th><th>Type</th><th>Value</th><th>Version</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Period</th><th>Scope</th><th>For</th><th>Type</th><th>Value</th><th>Target commission</th><th>Version</th><th>Status</th><th /></tr></thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id}>
@@ -61,6 +62,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
                   <td>{row.employeeId ? names.get(row.employeeId) ?? "Employee outside your view" : row.department || "Unassigned"}</td>
                   <td>{row.targetType}</td>
                   <td dir="ltr">{Number(row.targetValue).toLocaleString("en-AE")}</td>
+                  <td dir="ltr">{row.targetCommission == null ? "—" : Number(row.targetCommission).toLocaleString("en-AE")}</td>
                   <td>v{row.version}</td>
                   <td><span className="pill" data-status={row.status}>{row.status}</span></td>
                   <td>

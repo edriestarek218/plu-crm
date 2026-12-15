@@ -174,15 +174,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Param
           <label className="grid gap-1 text-sm">Execution status<input name="executionStatus" className="rounded border border-line px-3 py-2" /></label>
           <label className="grid gap-1 text-sm">Invoice reference<input name="invoiceReference" className="rounded border border-line px-3 py-2" /></label>
           <label className="grid gap-1 text-sm">Source version<input name="sourceVersion" className="rounded border border-line px-3 py-2" /></label>
-          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="authoritative" value="1" /> This response is authoritative</label>
-          <label className="grid gap-1 text-sm">Status
-            <select name="orderStatus" defaultValue="requested" className="rounded border border-line bg-white px-3 py-2">
-              <option value="requested">Requested</option>
-              <option value="acknowledged">Acknowledged</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </label>
+          <p className="text-sm text-ink/70 sm:col-span-2">Saved as requested. Acknowledged, confirmed and cancelled come only from the source system&apos;s integration.</p>
           <div className="sm:col-span-2"><SubmitButton label="Save reference" /></div>
           <datalist id="sales-departments">{overview.departments.map((department) => <option key={department.id} value={department.name} />)}</datalist>
         </form>

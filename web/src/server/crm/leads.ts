@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { saveConfigurableValue } from "../columns";
@@ -17,6 +18,10 @@ import {
 import { CONFLICT, finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 import { normalizeEmail, normalizePhone, splitTags } from "./identity";
+import { cleanProbability } from "./pipelines";
+import { missingStageFields, runStageAutomation } from "./automation";
+import { pickAssignee } from "./routing";
+import { notifyEvent } from "../notify";
 
 const PAGE_SIZE = 25;
 const DEFAULT_PAGE_SIZE = PAGE_SIZE;
@@ -36,6 +41,8 @@ export type LeadInput = {
   source?: string;
   priority?: string;
   estimatedValue?: string;
+  /** 0-100 override of the stage probability; blank clears it, undefined leaves it unchanged. */
+  probability?: string;
   currency?: string;
   expectedClose?: string;
   nextFollowUp?: string;
@@ -164,13 +171,16 @@ export async function createLead(session: Session, input: LeadInput) {
       return { ok: true as const, id: reserved.recordId, businessNumber: prior?.businessNumber ?? "" };
     }
     const businessNumber = await nextBusinessNumber(session.organizationId!);
+    const departmentId = input.departmentId || pipeline.departmentId || null;
+    // Routing applies only when nobody was chosen; the routed person did not need the assign grant to be picked.
+    const assignedEmployeeId = input.assignedEmployeeId || (await pickAssignee(departmentId));
     const [created] = await currentDb().insert(leads).values({
       businessNumber,
       importedLeadId: input.importedLeadId?.trim() || null,
       customerId: customer.id,
       contactId: input.contactId || null,
-      departmentId: input.departmentId || pipeline.departmentId || null,
-      assignedEmployeeId: input.assignedEmployeeId || null,
+      departmentId,
+      assignedEmployeeId,
       pipelineId: pipeline.id,
       stageId: stage.id,
       title,
@@ -187,6 +197,9 @@ export async function createLead(session: Session, input: LeadInput) {
     await finishIdempotency(session, "lead.create", input.idempotencyKey, created.id);
     await noteChange("lead", created.id, "created", 1);
     await currentDb().insert(leadStageEvents).values({ leadId: created.id, toStageId: stage.id, actorId: session.userId, reason: "Created" });
+    if (created.assignedEmployeeId) {
+      await notifyEvent(session, "lead.assigned", { type: "lead", id: created.id, version: created.recordVersion }, { assigneeEmployeeId: created.assignedEmployeeId, departmentId }, `Lead ${created.businessNumber} was assigned to you.`);
+    }
     await currentDb().insert(customerActivities).values({
       customerId: customer.id,
       leadId: created.id,
@@ -207,6 +220,8 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
     const [existing] = await currentDb().select().from(leads).where(and(eq(leads.id, id), visible)).limit(1);
     if (!existing) return { ok: false as const, error: "Forbidden" };
     if (input.expectedVersion === undefined || input.expectedVersion !== existing.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
+    const probability = input.probability === undefined ? existing.probability : cleanProbability(input.probability);
+    if (probability === false) return { ok: false as const, error: "Enter a probability from 0 to 100." };
     const assigneeChanged = (input.assignedEmployeeId || null) !== existing.assignedEmployeeId;
     if (assigneeChanged && !(await canAssignTo(session, "crm.leads", input.assignedEmployeeId))) {
       return { ok: false as const, error: "Forbidden" };
@@ -220,6 +235,7 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
       source: input.source?.trim() ?? "",
       priority: input.priority === "high" || input.priority === "low" ? input.priority : "normal",
       estimatedValue: input.estimatedValue?.trim() ? input.estimatedValue.trim() : null,
+      probability,
       currency: input.currency?.trim() ?? "",
       expectedClose: input.expectedClose || null,
       nextFollowUp: input.nextFollowUp || null,
@@ -237,6 +253,9 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
       body: input.title.trim(),
       actorId: session.userId,
     });
+    if (assigneeChanged && updated.assignedEmployeeId) {
+      await notifyEvent(session, "lead.assigned", { type: "lead", id, version: updated.recordVersion }, { assigneeEmployeeId: updated.assignedEmployeeId, departmentId: updated.departmentId }, `Lead ${updated.businessNumber} was assigned to you.`);
+    }
     return { ok: true as const };
   });
 }
@@ -252,6 +271,8 @@ export async function moveLeadStage(session: Session, id: string, stageId: strin
     if (stage.kind === "lost" && !reason.trim()) return { ok: false as const, error: "A lost lead needs a reason." };
     if (stage.id === lead.stageId) return { ok: true as const };
     if (expectedVersion === undefined || expectedVersion !== lead.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
+    const missing = await missingStageFields(stage.id, lead);
+    if (missing.length) return { ok: false as const, error: `Fill in ${missing.join(", ")} before moving to ${stage.name}.` };
     const status = stage.kind === "won" ? "won" : stage.kind === "lost" ? "lost" : "open";
     const [moved] = await currentDb().update(leads).set({
       stageId: stage.id,
@@ -271,6 +292,7 @@ export async function moveLeadStage(session: Session, id: string, stageId: strin
       body: stage.name,
       actorId: session.userId,
     });
+    await runStageAutomation(session, moved, stage.name);
     return { ok: true as const };
   });
 }
@@ -394,6 +416,7 @@ export async function getLead(session: Session, id: string) {
       customerName: customers.displayName,
       stageName: pipelineStages.name,
       stageKind: pipelineStages.kind,
+      stageProbability: pipelineStages.probability,
       pipelineName: pipelines.name,
     }).from(leads)
       .innerJoin(customers, eq(customers.id, leads.customerId))
@@ -418,7 +441,8 @@ export async function getLead(session: Session, id: string) {
         : row.lead.status === "open" && !row.lead.assignedEmployeeId
           ? "This lead is not assigned."
           : "";
-    return { ...row, history, activity, stages, nextAction, custom };
+    const probability = effectiveProbability(row.lead, { probability: row.stageProbability });
+    return { ...row, history, activity, stages, nextAction, custom, probability, weighted: weightedValue(row.lead.estimatedValue, probability) };
   });
 }
 
@@ -458,6 +482,8 @@ export async function pipelineBoard(session: Session, pipelineId: string, query:
       stageId: leads.stageId,
       n: sql<number>`count(*)::int`,
       value: sql<string>`coalesce(sum(${leads.estimatedValue}), 0)::text`,
+      // E107: null (blank), not 0, when no lead in the stage has both a value and a probability.
+      weighted: sql<string | null>`round(sum(${leads.estimatedValue} * coalesce(${leads.probability}, (select ps.probability from pipeline_stages ps where ps.id = ${leads.stageId})) / 100), 2)::text`,
     }).from(leads).where(and(...filters)).groupBy(leads.stageId);
     return { pipeline, stages, rows, counts, shown };
   });
@@ -556,4 +582,32 @@ export async function leadChoices(session: Session) {
 export async function findLeadByImportedId(importedLeadId: string) {
   if (!importedLeadId) return [];
   return currentDb().select().from(leads).where(and(eq(leads.importedLeadId, importedLeadId), isNull(leads.archivedAt)));
+}
+
+/** The lead's own probability (0-100) if set, else its stage's default, else blank. */
+export function effectiveProbability(lead: { probability: string | null }, stage: { probability: string | null }) {
+  return lead.probability ?? stage.probability ?? null;
+}
+
+/** E107 weighted pipeline value: estimated value x probability / 100. Blank when either input is blank. */
+export function weightedValue(estimatedValue: string | null, probability: string | null) {
+  if (estimatedValue == null || probability == null) return null;
+  return new Decimal(estimatedValue).times(probability).dividedBy(100).toFixed(2);
+}
+
+/**
+ * Records that a person qualified the lead. The first mark stands; later calls change nothing.
+ * Qualification is manual until the client defines "qualified" (TECH_PLAN_GAP_CLOSURE.md section 7).
+ */
+export async function markLeadQualified(session: Session, id: string) {
+  if (!session.organizationId || !hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
+  return withTenant(session, async () => {
+    const [lead] = await currentDb().select({ id: leads.id, qualifiedAt: leads.qualifiedAt }).from(leads).where(and(eq(leads.id, id), await leadScope(session))).limit(1);
+    if (!lead) return { ok: false as const, error: "Forbidden" };
+    if (lead.qualifiedAt) return { ok: true as const, already: true };
+    const [updated] = await currentDb().update(leads).set({ qualifiedAt: new Date(), qualifiedBy: session.userId, recordVersion: sql`${leads.recordVersion} + 1`, updatedAt: new Date() })
+      .where(and(eq(leads.id, id), isNull(leads.qualifiedAt))).returning({ version: leads.recordVersion });
+    if (updated) await noteChange("lead", id, "qualified", updated.version);
+    return { ok: true as const, already: !updated };
+  });
 }

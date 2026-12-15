@@ -27,6 +27,10 @@ function customerInput(formData: FormData) {
     tags: String(formData.get("tags") ?? ""),
     emailPreference: formData.get("emailPreference") === "on",
     phonePreference: formData.get("phonePreference") === "on",
+    whatsappMarketing: formData.get("whatsappMarketing") === "on",
+    emailMarketing: formData.get("emailMarketing") === "on",
+    sms: formData.get("sms") === "on",
+    preferredCurrency: String(formData.get("preferredCurrency") ?? ""),
     expectedVersion: formData.get("expectedVersion") ? Number(formData.get("expectedVersion")) : undefined,
     idempotencyKey: String(formData.get("idempotencyKey") ?? ""),
   };
@@ -128,6 +132,7 @@ function leadInput(formData: FormData) {
     source: String(formData.get("source") ?? ""),
     priority: String(formData.get("priority") ?? "normal"),
     estimatedValue: String(formData.get("estimatedValue") ?? ""),
+    probability: formData.has("probability") ? String(formData.get("probability")) : undefined,
     currency: String(formData.get("currency") ?? ""),
     expectedClose: String(formData.get("expectedClose") ?? ""),
     nextFollowUp: String(formData.get("nextFollowUp") ?? ""),
@@ -184,11 +189,14 @@ export async function createTaskAction(formData: FormData) {
     description: String(formData.get("description") ?? ""),
     customerId: String(formData.get("customerId") ?? ""),
     leadId: String(formData.get("leadId") ?? ""),
+    parentTaskId: String(formData.get("parentTaskId") ?? "") || undefined,
     assignedEmployeeId: String(formData.get("assignedEmployeeId") ?? ""),
     dueOn: String(formData.get("dueOn") ?? ""),
     priority: String(formData.get("priority") ?? "normal"),
   });
-  const back = String(formData.get("return") ?? "/crm/tasks");
+  const requested = String(formData.get("return") ?? "");
+  // Only same-site CRM paths: the field comes from the form and must not redirect elsewhere.
+  const back = requested.startsWith("/crm/") && !requested.startsWith("//") ? requested : "/crm/tasks";
   if (!result.ok) redirect(withQuery(back, "error", result.error));
   redirect(back);
 }

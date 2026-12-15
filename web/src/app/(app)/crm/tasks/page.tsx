@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { completeTaskAction, createTaskAction } from "@/app/crm-actions";
 import { RecordSearch } from "@/components/record-search";
@@ -18,7 +19,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       <p className="text-xs uppercase tracking-[0.16em] text-ink/50">Tasks</p>
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">Tasks</h1>
       <p className="mt-3 text-sm text-ink/70">Due dates use the organization reporting timezone. Today is {listed.today}. No external reminders are sent.</p>
-      {hasGrant(session, "crm.tasks", "export") ? <p className="mt-3 text-sm"><a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tasks/export">Export CSV</a></p> : null}
+      <p className="mt-3 flex flex-wrap gap-4 text-sm">
+        {/* A file download, not a page: a plain link so the browser saves it. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        {hasGrant(session, "crm.tasks", "export") ? <a className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tasks/export">Export CSV</a> : null}
+        <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/calendar">Calendar</Link>
+        <Link className="text-leaf underline decoration-gold underline-offset-4" href="/crm/tasks/report">On-time report</Link>
+      </p>
       {params.error ? <p className="mt-4 text-sm text-red-800">{params.error}</p> : null}
       <nav className="mt-4 flex flex-wrap gap-3 text-sm" aria-label="Task views">
         {VIEWS.map(([key, label]) => <a key={key} className={params.view === key || (!params.view && key === "open") ? "text-leaf underline" : "text-ink/70"} href={`/crm/tasks?view=${key}${params.assigned ? `&assigned=${encodeURIComponent(params.assigned)}` : ""}`}>{label}</a>)}
@@ -26,9 +33,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       <ul className="mt-6 grid gap-3">
         {listed.rows.map(({ task, customerName, leadTitle }) => (
           <li key={task.id} className="rounded-lg border border-line bg-porcelain p-4 text-sm">
-            <p className="font-medium">{task.title}</p>
+            <p className="font-medium"><a className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/tasks/${task.id}`}>{task.title}</a>{task.status === "in_progress" ? <span className="ms-2 text-xs uppercase tracking-wide text-gold">In progress</span> : null}</p>
             <p className="text-ink/70">{customerName} {leadTitle ? `· ${leadTitle}` : ""} {task.dueOn ? `· due ${task.dueOn}` : ""}</p>
-            {task.status === "open" && hasGrant(session, "crm.tasks", "write") ? (
+            {(task.status === "open" || task.status === "in_progress") && hasGrant(session, "crm.tasks", "write") ? (
               <form action={completeTaskAction} className="mt-2"><input type="hidden" name="id" value={task.id} /><input type="hidden" name="expectedVersion" value={task.recordVersion} /><button className="underline" type="submit">Mark complete</button></form>
             ) : null}
           </li>
@@ -39,6 +46,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         <form action={createTaskAction} className="mt-8 grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="return" value="/crm/tasks" />
           <label className="grid gap-1 text-sm sm:col-span-2">Title<input name="title" required className="rounded border border-line bg-white px-3 py-2" /></label>
+          <p className="text-xs text-ink/60 sm:col-span-2">Customer and lead are optional. A task with neither is a personal task.</p>
           <RecordSearch kind="customer" name="customerId" label="Customer" />
           <RecordSearch kind="lead" name="leadId" label="Lead" />
           <label className="grid gap-1 text-sm">Due<input type="date" name="dueOn" className="rounded border border-line bg-white px-3 py-2" /></label>

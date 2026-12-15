@@ -9,6 +9,8 @@ async function main() {
   const { processNextGrokIntake } = await import("../server/crm/grok-intake-worker");
   const { claimNextJob } = await import("../server/jobs/queue");
   const { executeClaimedJob } = await import("../server/jobs/run");
+  const { runDueBackup } = await import("../server/admin/backups");
+  const { deliverOutbox } = await import("../server/integration/outbox-delivery");
 
   const maintainerUrl = process.env.DATABASE_URL ?? "postgresql://plu:plu-dev-password@localhost:5433/plu";
   const admin = postgres(maintainerUrl, { max: 1, connect_timeout: 5 });
@@ -24,9 +26,12 @@ async function main() {
       try {
         const organizations = await admin<{ id: string }[]>`select id from organizations`;
         let ran = 0;
+        // Platform maintenance runs in every mode, so the Compose WhatsApp worker also takes the daily backup.
+        if (await runDueBackup()) ran += 1;
         for (const organization of organizations) {
           if (stopping) break;
           if (await processNextGrokIntake(organization.id)) ran += 1;
+          ran += await deliverOutbox(organization.id);
           if (whatsappOnly) continue;
           const job = await claimNextJob(organization.id);
           if (!job) continue;

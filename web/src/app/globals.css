@@ -790,3 +790,7 @@ a.ctx-name {text-decoration:underline;text-decoration-color:var(--color-gold);te
 .period-picker {display:flex;align-items:center;gap:6px}
 .period-picker input {min-height:36px;border:1px solid var(--border-subtle);border-radius:9px;padding:4px 10px;background:#fff}
 @media(max-width:700px){.dt-toolbar-end {margin-inline-start:0;width:100%}.dt-count {order:5;width:100%;margin:0}.dt-search {max-width:none}}
+
+/* Arabic layout with English page text: each text block takes its own direction, so English keeps its punctuation and numbers in order ("0 records", "No rows stored.") while Arabic text stays right to left. */
+/* Zero specificity so a component's own text styles still win. */
+:where([dir=rtl] #workspace) :where(p,h1,h2,h3,h4,h5,h6,li,td,th,label,legend,dt,dd,caption,figcaption,summary,button,a,span,small,strong,em,option) {unicode-bidi:plaintext}

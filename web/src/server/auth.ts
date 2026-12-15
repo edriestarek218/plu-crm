@@ -1,10 +1,33 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { canSeeFinance, canSeeOwnerMonthEnd, canSeeOwnerPayroll, canManageStudio, TECHNICAL_ROLE, technicalResource, type Session } from "./access";
 import { db, sql } from "./db";
-import { authSessions, roles, userRoles, users } from "./db/schema";
+import { auditEvents, authSessions, users } from "./db/schema";
+import { authSecret } from "./dev-defaults";
+import { currentDb, withOrganization } from "./tenant";
+
+export type RequestMeta = { ip: string; userAgent: string };
+
+/** Client IP and user agent for the access history. The first X-Forwarded-For hop is the client when a proxy sets it. */
+export async function requestMeta(): Promise<RequestMeta> {
+  const list = await headers();
+  const ip = (list.get("x-forwarded-for")?.split(",")[0] ?? list.get("x-real-ip") ?? "").trim();
+  return { ip: ip.slice(0, 64), userAgent: (list.get("user-agent") ?? "").slice(0, 300) };
+}
+
+/** Writes an auth event into each organization given; with none it is stored without an organization (platform-only). Never pass the password. */
+export async function recordAuthEvent(organizationIds: string[], action: string, userId: string | null, after: Record<string, unknown>) {
+  const row = { actorId: userId, action, entity: "user", entityId: userId ?? "unknown", after };
+  if (!organizationIds.length) {
+    await db.insert(auditEvents).values({ ...row, organizationId: null });
+    return;
+  }
+  for (const organizationId of new Set(organizationIds)) {
+    await withOrganization(organizationId, async () => { await currentDb().insert(auditEvents).values({ ...row, organizationId }); });
+  }
+}
 
 export type { Session };
 export { canSeeFinance, canSeeOwnerMonthEnd, canSeeOwnerPayroll, canManageStudio };
@@ -19,7 +42,7 @@ type AccessRow = {
 };
 
 function secret() {
-  return new TextEncoder().encode(process.env.AUTH_SECRET ?? "dev-only-plu-auth-secret-change-me");
+  return new TextEncoder().encode(authSecret());
 }
 
 function cookieSecure() {
@@ -30,6 +53,12 @@ function cookieSecure() {
 
 async function loadAccess(userId: string) {
   return sql<AccessRow[]>`select * from app_user_access(${userId}::uuid)`;
+}
+
+/** Role codes, including tenant custom roles that RLS on `roles` hides before an organization is chosen. */
+async function loadRoleCodes(userId: string) {
+  const rows = await sql<{ code: string }[]>`select app_user_roles(${userId}::uuid) as code`;
+  return rows.map((row) => row.code);
 }
 
 function sessionFromAccess(
@@ -83,13 +112,8 @@ export async function getSession(): Promise<Session | null> {
     }
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user || !user.active) return null;
-    const links = await db
-      .select({ code: roles.code })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(eq(userRoles.userId, user.id));
     const requested = jar.get("plu_org")?.value ?? null;
-    const session = sessionFromAccess(user, links.map((link) => link.code), await loadAccess(user.id), requested);
+    const session = sessionFromAccess(user, await loadRoleCodes(user.id), await loadAccess(user.id), requested);
     session.sessionId = sessionId;
     session.mustChangePassword = user.mustChangePassword;
     return session;
@@ -100,7 +124,7 @@ export async function getSession(): Promise<Session | null> {
 
 export async function setSession(session: Session) {
   const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
-  const [created] = await db.insert(authSessions).values({ userId: session.userId, expiresAt }).returning();
+  const [created] = await db.insert(authSessions).values({ userId: session.userId, expiresAt, ...(await requestMeta()) }).returning();
   const token = await new SignJWT({ email: session.email, name: session.name, sid: created.id })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(session.userId)
@@ -128,7 +152,10 @@ export async function setSession(session: Session) {
 
 export async function clearSession() {
   const session = await getSession();
-  if (session?.sessionId) await db.update(authSessions).set({ revokedAt: new Date() }).where(eq(authSessions.id, session.sessionId));
+  if (session?.sessionId) {
+    await db.update(authSessions).set({ revokedAt: new Date() }).where(eq(authSessions.id, session.sessionId));
+    if (session.organizationId) await recordAuthEvent([session.organizationId], "auth.logout", session.userId, { sessionId: session.sessionId });
+  }
   const jar = await cookies();
   jar.delete("plu_session");
   jar.delete("plu_org");
@@ -138,16 +165,25 @@ export async function revokeUserSessions(userId: string) {
   await db.update(authSessions).set({ revokedAt: new Date() }).where(eq(authSessions.userId, userId));
 }
 
-export async function authenticate(email: string, password: string): Promise<Session | null> {
+/** Checks the password and records the attempt in the access history. `meta` carries the client IP and user agent. */
+export async function authenticate(email: string, password: string, meta: RequestMeta = { ip: "", userAgent: "" }): Promise<Session | null> {
   const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
-  if (!user || !user.active) return null;
-  if (user.passwordExpiresAt && user.passwordExpiresAt.getTime() < Date.now()) return null;
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return null;
-  const links = await db
-    .select({ code: roles.code })
-    .from(userRoles)
-    .innerJoin(roles, eq(roles.id, userRoles.roleId))
-    .where(eq(userRoles.userId, user.id));
-  return sessionFromAccess(user, links.map((link) => link.code), await loadAccess(user.id), null);
+  // An unknown identifier is not stored: people sometimes type a password into the email field.
+  if (!user) {
+    await recordAuthEvent([], "auth.login.failed", null, { reason: "unknown_account", ...meta });
+    return null;
+  }
+  const access = await loadAccess(user.id);
+  const organizationIds = access.flatMap((row) => (row.organization_id ? [row.organization_id] : []));
+  const reason = !user.active ? "inactive"
+    : user.passwordExpiresAt && user.passwordExpiresAt.getTime() < Date.now() ? "password_expired"
+    : !(await bcrypt.compare(password, user.passwordHash)) ? "bad_password"
+    : null;
+  if (reason) {
+    await recordAuthEvent(organizationIds, "auth.login.failed", user.id, { reason, ...meta });
+    return null;
+  }
+  const session = sessionFromAccess(user, await loadRoleCodes(user.id), access, null);
+  await recordAuthEvent(session.organizationId ? [session.organizationId] : [], "auth.login.succeeded", user.id, meta);
+  return session;
 }

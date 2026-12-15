@@ -169,6 +169,48 @@
       "when": 1796950000000,
       "tag": "0023_whatsapp_order_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797050000000,
+      "tag": "0024_customer_order_pipeline",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797150000000,
+      "tag": "0025_work_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797250000000,
+      "tag": "0026_communications_marketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797350000000,
+      "tag": "0027_admin_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797450000000,
+      "tag": "0028_jd_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797550000000,
+      "tag": "0029_owner_delegable_grants",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,8 @@ import { deleteTableView, listTableViews, saveTableView } from "@/server/table-v
 import { measure } from "@/server/performance/metrics";
 import { createLead, updateLead } from "@/server/crm/leads";
 import { createTask } from "@/server/crm/work";
+import { documentsForCustomer, documentsForLead } from "@/server/crm/documents";
+import { matchCustomerReference, salesOverview } from "@/server/sales/operations";
 import { withTenant } from "@/server/tenant";
 import {
   employeeScorecard, getKpiSet, listKpiSets, loadDraftKpiSets, newKpiVersion, recordScorecardSnapshot, reviewScorecardSnapshot, teamScorecards, transitionKpiSet, updateKpiItem,
@@ -376,5 +378,35 @@ describe("assignment needs the assign grant (gap closure phase 1)", () => {
   it("lets a sales manager assign a lead to a team member", async () => {
     const result = await createLead(people.leader.session, { title: "Assign probe 4", pipelineId, newCustomerName: `Assign probe ${stamp} 4`, assignedEmployeeId: people.seller.employeeId });
     expect(result.ok).toBe(true);
+  });
+});
+
+describe("record scope on documents and customer lookup (gap closure phase 1)", () => {
+  let leadId = "";
+  let customerId = "";
+  beforeAll(async () => {
+    const admin = postgres(databaseUrl, { max: 1 });
+    await admin`select set_config('app.current_org', ${org}, false)`;
+    [{ id: leadId, customer_id: customerId }] = await admin<{ id: string; customer_id: string }[]>`select id, customer_id from leads where organization_id = ${org} and business_number = 'LD-W1'`;
+    await admin`insert into document_references (organization_id, customer_id, lead_id, source_label, document_type, external_id) values (${org}, ${customerId}, ${leadId}, 'Ossos', 'quotation', 'Q-SCOPE-1')`;
+    await admin.end({ timeout: 5 });
+  });
+
+  it("hides another seller's lead and customer documents", async () => {
+    expect(await documentsForLead(people.quiet.session, leadId)).toHaveLength(0);
+    expect(await documentsForCustomer(people.quiet.session, customerId)).toHaveLength(0);
+    expect(await documentsForLead(people.owner.session, leadId)).toHaveLength(1);
+  });
+
+  it("does not reveal a customer outside the caller's scope by name", async () => {
+    expect(await matchCustomerReference(people.quiet.session, { displayName: "Lab customer" })).toMatchObject({ ok: true, state: "none", customerId: null });
+    expect(await matchCustomerReference(people.owner.session, { displayName: "Lab customer" })).toMatchObject({ ok: true, state: "name" });
+  });
+});
+
+describe("sales overview (gap closure phase 1)", () => {
+  it("counts only open, unarchived leads in the open-leads-by-assignee chart", async () => {
+    const overview = await salesOverview(people.leader.session);
+    expect(overview!.team.find((row) => row.employeeId === people.seller.employeeId)?.leads).toBe(2);
   });
 });

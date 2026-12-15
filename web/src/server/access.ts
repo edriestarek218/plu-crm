@@ -27,6 +27,8 @@ export function technicalResource(resource: string) {
 }
 
 export function hasGrant(session: Session, resource: string, action: string) {
+  // A temporary password must be changed first; the layout redirect alone does not cover server actions and API routes.
+  if (session.mustChangePassword) return false;
   if (technicalResource(resource) !== session.roles.includes(TECHNICAL_ROLE)) return false;
   return session.grants.includes(grantKey(resource, action));
 }

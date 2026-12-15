@@ -15,6 +15,7 @@ import { db, sql as appSql } from "@/server/db";
 import { aiDispatchJobs, conversations, organizationMemberships, roles, userRoles, users } from "@/server/db/schema";
 import { TENANT_GRANTS } from "@/server/permissions";
 import { currentDb, withTenant } from "@/server/tenant";
+import { globalRoles } from "@/test/roles";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
 const PHONE_NUMBER_ID = "m1-safety-number";
@@ -72,7 +73,7 @@ beforeAll(async () => {
 
   const passwordHash = await bcrypt.hash("test-password", 4);
   let [role] = await db.select().from(roles).where(eq(roles.code, "owner")).limit(1);
-  if (!role) [role] = await db.insert(roles).values({ code: "owner" }).returning();
+  if (!role) [role] = await globalRoles(["owner"]);
   const email = "wa-safety-owner@m1.plu";
   let [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (!user) [user] = await db.insert(users).values({ email, name: "Safety Owner", passwordHash }).returning();

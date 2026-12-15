@@ -17,6 +17,7 @@ export default defineConfig({
     env: {
       ...process.env,
       AUTH_COOKIE_SECURE: "false",
+      PLU_ALLOW_DEV_SECRETS: "true",
       APP_DATABASE_URL: "postgresql://plu_app:plu-app-dev-password@localhost:5433/plu_e2e",
       DATABASE_URL: "postgresql://plu:plu-dev-password@localhost:5433/plu_e2e",
     },

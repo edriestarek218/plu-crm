@@ -36,6 +36,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
+      PLU_ALLOW_DEV_SECRETS: "true" # local stack only: allows the development AUTH_SECRET and plu_app password
     restart: "no"
 
   whatsapp-worker:
@@ -47,6 +48,9 @@ services:
     environment:
       <<: *whatsapp-intake
       DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
+      PLU_ALLOW_DEV_SECRETS: "true" # local stack only: allows the development AUTH_SECRET and plu_app password
+    volumes:
+      - plu-backups:/app/storage/backups # daily pg_dump (PLU_BACKUP_DIR defaults to storage/backups)
     init: true
     restart: unless-stopped
 
@@ -60,6 +64,7 @@ services:
     environment:
       <<: *whatsapp-intake
       DATABASE_URL: postgresql://plu:plu-dev-password@db:5432/plu
+      PLU_ALLOW_DEV_SECRETS: "true" # local stack only: allows the development AUTH_SECRET and plu_app password
       AUTH_SECRET: dev-only-plu-auth-secret-change-me
       AUTH_COOKIE_SECURE: "false"
       HOSTNAME: "0.0.0.0"
@@ -79,6 +84,8 @@ services:
       WHATSAPP_ORGANIZATION_KEY: ${WHATSAPP_ORGANIZATION_KEY:-plu-dev}
       META_APP_SECRET: ${META_APP_SECRET:-}
       WEBHOOK_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
+    volumes:
+      - plu-files:/app/storage/files # uploads and logos (PLU_FILE_STORAGE_DIR defaults to storage/files)
     ports:
       - "127.0.0.1:3200:3000"
     healthcheck:
@@ -93,3 +100,7 @@ services:
 volumes:
   plu-pgdata:
     name: plu-pgdata
+  plu-files:
+    name: plu-files
+  plu-backups:
+    name: plu-backups

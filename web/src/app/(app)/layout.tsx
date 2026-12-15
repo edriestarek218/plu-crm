@@ -53,6 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <Shell
       productName={brand?.productName ?? "PLU"}
+      brand={{ logoUrl: brand?.logoFile ? `/api/branding/logo?v=${brand.logoFile}` : null, primary: brand?.primaryColor ?? null, accent: brand?.accentColor ?? null }}
       rtl={jar.get("plu_dir")?.value === "rtl"}
       organizationName={session.organizationName}
       synthetic={session.synthetic}

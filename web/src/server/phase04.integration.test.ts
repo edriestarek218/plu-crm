@@ -15,6 +15,7 @@ import { customers, datasets, departments, employees, followUps, leads, organiza
 import { workbookBuffer } from "@/server/exchange/service";
 import { TENANT_GRANTS } from "@/server/permissions";
 import { currentDb, withTenant } from "@/server/tenant";
+import { globalRoles } from "@/test/roles";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
 let devOrg = "";
@@ -46,7 +47,7 @@ beforeAll(async () => {
   await admin.end({ timeout: 5 });
   await appSql`select set_config('app.current_org', ${devOrg}, false)`;
   const passwordHash = await bcrypt.hash("test-password", 4);
-  const insertedRoles = await db.insert(roles).values([{ code: "owner" }, { code: "finance" }, { code: "sales" }]).returning();
+  const insertedRoles = await globalRoles(["owner", "finance", "sales"]);
   const roleId = Object.fromEntries(insertedRoles.map((role) => [role.code, role.id]));
   const inserted = await db.insert(users).values([
     { email: "owner@phase04.plu", name: "Owner", passwordHash },

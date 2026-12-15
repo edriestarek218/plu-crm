@@ -1,4 +1,4 @@
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import {
   customerExternalRefs,
@@ -14,6 +14,8 @@ import {
 } from "../db/schema";
 import { CONFLICT, finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { consumeRate } from "../ops/rate";
+import { isUuid } from "../analytics/crm-activity";
+import { customerVisibility } from "../crm/customers";
 import { leadVisible } from "../crm/leads";
 import { currentDb, withTenant } from "../tenant";
 
@@ -80,12 +82,16 @@ export async function matchCustomerReference(session: Session, input: { external
         eq(customerExternalRefs.externalId, input.externalId.trim()),
         eq(customerExternalRefs.entityType, "customer"),
       ));
-      if (rows.length === 1) return { ok: true as const, state: "exact" as const, customerId: rows[0].customerId };
+      const visible = await customerVisibility(session);
+      const allowed = rows.length === 1
+        ? await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.id, rows[0].customerId), visible)).limit(1)
+        : [];
+      if (rows.length === 1) return allowed.length === 1 ? { ok: true as const, state: "exact" as const, customerId: rows[0].customerId } : { ok: true as const, state: "none" as const, customerId: null };
       if (rows.length > 1) return { ok: true as const, state: "ambiguous" as const, customerId: null };
     }
     const name = input.displayName?.trim();
     if (!name) return { ok: true as const, state: "none" as const, customerId: null };
-    const named = await currentDb().select({ id: customers.id }).from(customers).where(eq(customers.displayName, name)).limit(2);
+    const named = await currentDb().select({ id: customers.id }).from(customers).where(and(eq(customers.displayName, name), await customerVisibility(session))).limit(2);
     if (named.length === 1) return { ok: true as const, state: "name" as const, customerId: named[0].id };
     if (named.length > 1) return { ok: true as const, state: "ambiguous" as const, customerId: null };
     return { ok: true as const, state: "none" as const, customerId: null };
@@ -109,6 +115,14 @@ export async function recordExternalOrder(session: Session, input: {
   invoiceReference?: string;
   sourceVersion?: string;
   authoritative?: boolean;
+  /** Payment and delivery visibility (O11-O14). Stored only from the authoritative source. */
+  paymentStatus?: string;
+  amountPaid?: string;
+  paymentDueOn?: string;
+  deliveryStatus?: string;
+  promisedAt?: string;
+  cancelReason?: string;
+  refundStatus?: string;
   expectedVersion?: number;
   idempotencyKey?: string;
   correlationId?: string;
@@ -122,11 +136,26 @@ export async function recordExternalOrder(session: Session, input: {
     const sourceSystem = input.sourceSystem.trim();
     const externalOrderId = input.externalOrderId.trim();
     if (!sourceSystem || !externalOrderId) return { ok: false as const, error: "Source application and external order id are required." };
+    if (input.customerId?.trim() && !isUuid(input.customerId.trim())) return { ok: false as const, error: "The customer ID is not valid." };
+    if (input.leadId && !isUuid(input.leadId)) return { ok: false as const, error: "The lead ID is not valid." };
     const requested = input.orderStatus?.trim() || "requested";
     if (!ORDER_STATUSES.has(requested)) return { ok: false as const, error: "That order status is not recognized." };
     if (requested !== "requested" && !input.authoritative) {
       return { ok: false as const, error: "PLU can record a request. Confirmation has to come from the authoritative source." };
     }
+    const amountPaid = input.amountPaid?.trim() || null;
+    if (amountPaid && !/^\d+(\.\d{1,4})?$/.test(amountPaid)) return { ok: false as const, error: "Enter the amount paid as a number." };
+    // Payment and delivery are what the source system reports; a CRM user cannot set them.
+    const fulfilment = input.authoritative ? {
+      paymentStatus: input.paymentStatus?.trim() ?? "",
+      amountPaid,
+      paymentDueOn: input.paymentDueOn || null,
+      deliveryStatus: input.deliveryStatus?.trim() ?? "",
+      promisedAt: input.promisedAt ? new Date(input.promisedAt) : null,
+      cancelReason: input.cancelReason?.trim() ?? "",
+      refundStatus: input.refundStatus?.trim() ?? "",
+    } : {};
+    if (fulfilment.promisedAt && Number.isNaN(fulfilment.promisedAt.getTime())) return { ok: false as const, error: "The promised delivery time is not a valid date." };
     const hash = [sourceSystem, externalOrderId, requested, input.authoritative ? "1" : "0", input.authorizedValue ?? "", input.customerId ?? "", input.confirmCustomerId ?? ""].join("|");
     const reserved = await reserveIdempotency(session, "sales.order", input.idempotencyKey, hash);
     if (!reserved.fresh) {
@@ -162,6 +191,9 @@ export async function recordExternalOrder(session: Session, input: {
     )).limit(1);
     if (existing) {
       if (input.expectedVersion !== undefined && existing.recordVersion !== input.expectedVersion) return { ok: false as const, conflict: true, error: CONFLICT };
+      if (existing.authoritative && !input.authoritative) {
+        return { ok: false as const, error: "The source system controls this order now. Changes have to come from it." };
+      }
       if (customerId && existing.customerId && customerId !== existing.customerId) {
         return { ok: false as const, error: "This external order is already linked to a different customer." };
       }
@@ -176,6 +208,7 @@ export async function recordExternalOrder(session: Session, input: {
         invoiceReference: input.invoiceReference?.trim() || existing.invoiceReference,
         sourceVersion: input.sourceVersion?.trim() || existing.sourceVersion,
         authoritative: Boolean(input.authoritative),
+        ...fulfilment,
         lastSyncedAt: new Date(),
         recordVersion: sql`${externalOrderRefs.recordVersion} + 1`,
         updatedAt: new Date(),
@@ -207,6 +240,7 @@ export async function recordExternalOrder(session: Session, input: {
       invoiceReference: input.invoiceReference?.trim() || "",
       sourceVersion: input.sourceVersion?.trim() || "",
       authoritative: Boolean(input.authoritative),
+      ...fulfilment,
       lastSyncedAt: input.authoritative ? new Date() : null,
       createdBy: session.userId,
     }).returning();
@@ -308,18 +342,28 @@ export async function recordHandover(session: Session, input: { department?: str
   });
 }
 
+/** Handovers the caller may see: their sales scope, plus every submitted form for Operations (drafts stay with Sales). Runs inside withTenant. */
+export async function handoverVisible(session: Session) {
+  const scope = await ownScope(session, "handover");
+  if (!scope || !hasGrant(session, "operations.workspace", "write")) return scope;
+  return or(scope, inArray(operationalHandovers.formState, ["submitted", "returned", "accepted"]));
+}
+
 export async function listHandovers(session: Session) {
   if (!hasGrant(session, "sales.evidence", "read") && !hasGrant(session, "sales.operations", "read")) return null;
   return withTenant(session, async () => {
-    const scope = await ownScope(session, "handover");
+    const scope = await handoverVisible(session);
     return currentDb().select().from(operationalHandovers).where(scope ?? undefined).orderBy(desc(operationalHandovers.updatedAt)).limit(200);
   });
 }
 
-export async function saveTarget(session: Session, input: { scope: "employee" | "department"; employeeId?: string; department?: string; periodLabel: string; targetType: string; targetValue: string }) {
+export async function saveTarget(session: Session, input: { scope: "employee" | "department"; employeeId?: string; department?: string; periodLabel: string; targetType: string; targetValue: string; targetCommission?: string }) {
   if (!hasGrant(session, "sales.targets", "write")) return { ok: false as const, error: "Forbidden" };
   if (!input.periodLabel.trim() || !input.targetType.trim() || !input.targetValue.trim()) return { ok: false as const, error: "Period, type, and value are required." };
   if (!/^-?\d+(\.\d+)?$/.test(input.targetValue.trim())) return { ok: false as const, error: "Enter the target as a number. No target amount is assumed." };
+  const targetCommission = input.targetCommission?.trim() || null;
+  if (targetCommission && !/^\d+(\.\d{1,4})?$/.test(targetCommission)) return { ok: false as const, error: "Enter the target commission as a positive number, or leave it blank." };
+  if (targetCommission && input.scope !== "employee") return { ok: false as const, error: "A target commission belongs to one employee's target." };
   if (input.scope === "employee" && !input.employeeId) return { ok: false as const, error: "Choose the employee this target belongs to." };
   if (input.scope === "department" && !input.department?.trim()) return { ok: false as const, error: "Choose the department this target belongs to." };
   return withTenant(session, async () => {
@@ -346,6 +390,7 @@ export async function saveTarget(session: Session, input: { scope: "employee" | 
       periodLabel: input.periodLabel.trim(),
       targetType: input.targetType.trim(),
       targetValue: input.targetValue.trim(),
+      targetCommission,
       version: next,
       status: "draft",
       createdBy: session.userId,
@@ -426,7 +471,8 @@ export async function salesOverview(session: Session, department?: string) {
           leads: sql<number>`count(*)::int`,
         }).from(leads)
           .leftJoin(employees, eq(employees.id, leads.assignedEmployeeId))
-          .where(leadWhere)
+          // The chart is "Open leads by assignee": won, lost and archived leads do not belong in it.
+          .where(and(leadWhere, eq(leads.status, "open"), isNull(leads.archivedAt)))
           .groupBy(leads.assignedEmployeeId, employees.displayName)
           .orderBy(sql`count(*) desc`)
           .limit(20)

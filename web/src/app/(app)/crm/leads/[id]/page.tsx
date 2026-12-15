@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { markLeadQualifiedAction } from "@/app/customer-data-actions";
 import { archiveLeadAction, createTaskAction, moveLeadStageAction, recordFollowUpAction, saveLeadCustomAction, updateLeadAction } from "@/app/crm-actions";
 import { hasGrant } from "@/server/access";
 import { getSession } from "@/server/auth";
 import { documentsForLead } from "@/server/crm/documents";
 import { getLead, leadChoices } from "@/server/crm/leads";
 import { followUpsForLead, tasksForLead } from "@/server/crm/work";
+import { LinkedFiles } from "@/components/linked-files";
 
 const TABS = [["overview", "Overview"], ["stage", "Stage"], ["followups", "Follow-ups"], ["tasks", "Tasks"], ["activity", "Activity"], ["references", "References"]] as const;
 
@@ -30,6 +32,13 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl text-leaf">{lead.title}</h1>
       <p className="mt-2 text-sm text-ink/70">{detail.pipelineName} · {detail.stageName} · {lead.status}</p>
       <p className="mt-1 text-sm"><Link className="text-leaf underline decoration-gold underline-offset-4" href={`/crm/customers/${lead.customerId}`}>{detail.customerName}</Link></p>
+      <p className="mt-1 text-sm text-ink/70">
+        Probability {detail.probability != null ? `${detail.probability}%${lead.probability == null ? " (stage default)" : ""}` : "not set"} · Weighted value {detail.weighted ?? "not available"}
+        {" · "}{lead.qualifiedAt ? `Qualified ${lead.qualifiedAt.toISOString().slice(0, 10)}` : "Not marked qualified"}
+      </p>
+      {!lead.qualifiedAt && !lead.archivedAt && hasGrant(session, "crm.leads", "write") ? (
+        <form action={markLeadQualifiedAction} className="mt-2"><input type="hidden" name="id" value={lead.id} /><button className="rounded border border-line px-3 py-1 text-sm" type="submit">Mark as qualified</button></form>
+      ) : null}
       {detail.nextAction ? <p className="mt-4 rounded border border-gold/60 bg-porcelain px-3 py-2 text-sm">{detail.nextAction}</p> : null}
       {query.error ? <p className="mt-4 text-sm text-red-800">{query.error}</p> : null}
       {query.saved ? <p className="mt-4 text-sm text-leaf">Saved.</p> : null}
@@ -55,6 +64,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               <select name="departmentId" defaultValue={lead.departmentId ?? ""} className="rounded border border-line bg-white px-3 py-2"><option value="">None</option>{choices.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
             </label>
             <label className="grid gap-1 text-sm">Estimated value<input name="estimatedValue" defaultValue={lead.estimatedValue ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
+            <label className="grid gap-1 text-sm">Probability % (blank uses the stage default)<input name="probability" inputMode="decimal" defaultValue={lead.probability ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
             <label className="grid gap-1 text-sm">Currency<input name="currency" defaultValue={lead.currency} className="rounded border border-line bg-white px-3 py-2" /></label>
             <label className="grid gap-1 text-sm">Expected close<input type="date" name="expectedClose" defaultValue={lead.expectedClose ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
             <label className="grid gap-1 text-sm">Next follow-up<input type="date" name="nextFollowUp" defaultValue={lead.nextFollowUp ?? ""} className="rounded border border-line bg-white px-3 py-2" /></label>
@@ -140,6 +150,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             {documents.length === 0 ? <li className="text-ink/60">No external documents. An invoice number is a reference, not the lead identity.</li> : null}
           </ul>
         ) : null}
+        {tab === "references" ? <LinkedFiles session={session} leadId={lead.id} returnTo={`/crm/leads/${lead.id}?tab=references`} /> : null}
       </section>
       {hasGrant(session, "crm.leads", "archive") && !lead.archivedAt ? (
         <form action={archiveLeadAction} className="mt-8"><input type="hidden" name="id" value={lead.id} /><button className="text-sm text-red-800 underline" type="submit">Archive lead</button></form>

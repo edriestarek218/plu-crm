@@ -1,9 +1,11 @@
-import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import {
   contacts,
   customerActivities,
   customerExternalRefs,
+  customerGroupMembers,
+  customerGroups,
   customers,
   datasets,
   departments,
@@ -34,6 +36,12 @@ export type CustomerInput = {
   tags?: string;
   emailPreference?: boolean;
   phonePreference?: boolean;
+  /** Marketing consent per channel. Absent means no consent. */
+  whatsappMarketing?: boolean;
+  emailMarketing?: boolean;
+  sms?: boolean;
+  /** ISO 4217 code, or blank. */
+  preferredCurrency?: string;
   expectedVersion?: number;
   idempotencyKey?: string;
 };
@@ -88,6 +96,11 @@ async function recordActivity(session: Session, customerId: string, eventType: s
   });
 }
 
+const CURRENCY_ERROR = "Enter the currency as a three-letter code, for example EGP.";
+function validCurrency(value: string | undefined) {
+  return !value?.trim() || /^[A-Za-z]{3}$/.test(value.trim());
+}
+
 function storedCustomer(input: CustomerInput) {
   const email = input.email?.trim() || null;
   const phone = input.phone?.trim() || null;
@@ -107,7 +120,11 @@ function storedCustomer(input: CustomerInput) {
     communicationPreferences: {
       email: Boolean(input.emailPreference),
       phone: Boolean(input.phonePreference),
+      whatsapp_marketing: Boolean(input.whatsappMarketing),
+      email_marketing: Boolean(input.emailMarketing),
+      sms: Boolean(input.sms),
     },
+    preferredCurrency: input.preferredCurrency?.trim().toUpperCase() ?? "",
     updatedAt: new Date(),
   };
 }
@@ -145,6 +162,8 @@ export type CustomerListQuery = {
   updatedTo?: string;
   /** Restrict to these records (selected-row export). An empty list matches nothing. */
   ids?: string[];
+  /** Customer group id. */
+  group?: string;
   sort?: { id: string; desc: boolean } | null;
 };
 
@@ -172,33 +191,8 @@ export async function listCustomers(
   return withTenant(session, async () => {
     const page = Math.max(1, query.page ?? 1);
     const visible = await scope(session);
-    const filters = [query.archived === "yes" ? sql`${customers.archivedAt} is not null` : isNull(customers.archivedAt)];
+    const filters = [query.archived === "yes" ? sql`${customers.archivedAt} is not null` : isNull(customers.archivedAt), ...customerFilters(query)];
     if (visible) filters.push(visible);
-    const kinds = [query.kind, ...(query.kinds ?? [])].filter((value): value is string => value === "individual" || value === "business");
-    if (kinds.length) filters.push(inArray(customers.kind, kinds));
-    const statuses = [query.status, ...(query.statuses ?? [])].filter((value): value is string => value === "active" || value === "inactive");
-    if (statuses.length) filters.push(inArray(customers.status, statuses));
-    const assigned = [query.assigned, ...(query.assignedIds ?? [])].filter((value): value is string => Boolean(value && UUID.test(value)));
-    if (assigned.length) filters.push(inArray(customers.assignedEmployeeId, assigned));
-    const departmentIds = [query.department, ...(query.departments ?? [])].filter((value): value is string => Boolean(value && UUID.test(value)));
-    if (departmentIds.length) filters.push(inArray(customers.departmentId, departmentIds));
-    if (query.name?.trim()) filters.push(ilike(customers.displayName, `%${query.name.trim()}%`));
-    if (query.email?.trim()) filters.push(ilike(customers.email, `%${query.email.trim()}%`));
-    if (query.phone?.trim()) filters.push(ilike(customers.phone, `%${query.phone.trim()}%`));
-    if (query.updatedFrom) filters.push(sql`${customers.updatedAt} >= ${query.updatedFrom}::date`);
-    if (query.updatedTo) filters.push(sql`${customers.updatedAt} < ${query.updatedTo}::date + 1`);
-    if (query.ids) filters.push(query.ids.length ? inArray(customers.id, query.ids.filter((id) => UUID.test(id))) : sql`false`);
-    const term = query.q?.trim();
-    if (term) {
-      const pattern = `%${term}%`;
-      filters.push(or(
-        ilike(customers.displayName, pattern),
-        ilike(customers.email, pattern),
-        ilike(customers.phone, pattern),
-        sql`${customers.id}::text ilike ${pattern}`,
-        sql`exists (select 1 from contacts where contacts.customer_id = ${customers.id} and contacts.archived_at is null and (contacts.name ilike ${pattern} or contacts.email ilike ${pattern} or contacts.phone ilike ${pattern}))`,
-      )!);
-    }
     const where = and(...filters);
     const [count] = await currentDb().select({ n: sql<number>`count(*)::int` }).from(customers).where(where);
     const rows = await currentDb()
@@ -236,6 +230,38 @@ export async function listCustomers(
   });
 }
 
+/** The list filters of `query`, without scope or archive state. Shared with marketing audiences. */
+export function customerFilters(query: CustomerListQuery) {
+  const filters: SQL[] = [];
+  const kinds = [query.kind, ...(query.kinds ?? [])].filter((value): value is string => value === "individual" || value === "business");
+  if (kinds.length) filters.push(inArray(customers.kind, kinds));
+  const statuses = [query.status, ...(query.statuses ?? [])].filter((value): value is string => value === "active" || value === "inactive");
+  if (statuses.length) filters.push(inArray(customers.status, statuses));
+  const assigned = [query.assigned, ...(query.assignedIds ?? [])].filter((value): value is string => Boolean(value && UUID.test(value)));
+  if (assigned.length) filters.push(inArray(customers.assignedEmployeeId, assigned));
+  const departmentIds = [query.department, ...(query.departments ?? [])].filter((value): value is string => Boolean(value && UUID.test(value)));
+  if (departmentIds.length) filters.push(inArray(customers.departmentId, departmentIds));
+  if (query.group && UUID.test(query.group)) filters.push(sql`${customers.id} in (select customer_id from customer_group_members where group_id = ${query.group})`);
+  if (query.name?.trim()) filters.push(ilike(customers.displayName, `%${query.name.trim()}%`));
+  if (query.email?.trim()) filters.push(ilike(customers.email, `%${query.email.trim()}%`));
+  if (query.phone?.trim()) filters.push(ilike(customers.phone, `%${query.phone.trim()}%`));
+  if (query.updatedFrom) filters.push(sql`${customers.updatedAt} >= ${query.updatedFrom}::date`);
+  if (query.updatedTo) filters.push(sql`${customers.updatedAt} < ${query.updatedTo}::date + 1`);
+  if (query.ids) filters.push(query.ids.length ? inArray(customers.id, query.ids.filter((id) => UUID.test(id))) : sql`false`);
+  const term = query.q?.trim();
+  if (term) {
+    const pattern = `%${term}%`;
+    filters.push(or(
+      ilike(customers.displayName, pattern),
+      ilike(customers.email, pattern),
+      ilike(customers.phone, pattern),
+      sql`${customers.id}::text ilike ${pattern}`,
+      sql`exists (select 1 from contacts where contacts.customer_id = ${customers.id} and contacts.archived_at is null and (contacts.name ilike ${pattern} or contacts.email ilike ${pattern} or contacts.phone ilike ${pattern}))`,
+    )!);
+  }
+  return filters;
+}
+
 export async function customerMetrics(session: Session) {
   if (!canReadCustomers(session)) return null;
   return withTenant(session, async () => {
@@ -270,7 +296,7 @@ export async function getCustomer(session: Session, id: string) {
     const visible = await scope(session);
     const [customer] = await currentDb().select().from(customers).where(and(eq(customers.id, id), visible)).limit(1);
     if (!customer) return null;
-    const [related, notes, activity, refs, custom] = await Promise.all([
+    const [related, notes, activity, refs, custom, groups] = await Promise.all([
       currentDb().select().from(contacts).where(eq(contacts.customerId, id)).orderBy(desc(contacts.isPrimary), asc(contacts.name)),
       hasGrant(session, "crm.notes", "read")
         ? currentDb().select().from(customerActivities).where(and(eq(customerActivities.customerId, id), eq(customerActivities.kind, "note"))).orderBy(desc(customerActivities.createdAt))
@@ -280,10 +306,13 @@ export async function getCustomer(session: Session, id: string) {
         : Promise.resolve([]),
       currentDb().select().from(customerExternalRefs).where(eq(customerExternalRefs.customerId, id)).orderBy(asc(customerExternalRefs.sourceLabel)),
       customFields(session, "customer", id),
+      currentDb().select({ id: customerGroups.id, key: customerGroups.key, name: customerGroups.name }).from(customerGroupMembers)
+        .innerJoin(customerGroups, eq(customerGroups.id, customerGroupMembers.groupId))
+        .where(eq(customerGroupMembers.customerId, id)).orderBy(asc(customerGroups.name)),
     ]);
     const contactCustom = [];
     for (const contact of related) contactCustom.push({ id: contact.id, fields: await customFields(session, "contact", contact.id) });
-    return { customer, contacts: related, notes, activity, refs, custom, contactCustom };
+    return { customer, contacts: related, notes, activity, refs, custom, contactCustom, groups };
   });
 }
 
@@ -306,6 +335,7 @@ export async function createCustomer(session: Session, input: CustomerInput) {
   if (!session.organizationId || !hasGrant(session, "crm.customers", "write")) return { ok: false as const, error: "Forbidden" };
   const displayName = input.displayName.trim();
   if (!displayName) return { ok: false as const, error: "Enter the customer name." };
+  if (!validCurrency(input.preferredCurrency)) return { ok: false as const, error: CURRENCY_ERROR };
   return withTenant(session, async () => {
     const hash = `${displayName}|${input.email ?? ""}|${input.phone ?? ""}`;
     const reserved = await reserveIdempotency(session, "customer.create", input.idempotencyKey, hash);
@@ -324,6 +354,7 @@ export async function createCustomer(session: Session, input: CustomerInput) {
 export async function updateCustomer(session: Session, id: string, input: CustomerInput) {
   if (!hasGrant(session, "crm.customers", "write")) return { ok: false as const, error: "Forbidden" };
   if (!input.displayName.trim()) return { ok: false as const, error: "Enter the customer name." };
+  if (!validCurrency(input.preferredCurrency)) return { ok: false as const, error: CURRENCY_ERROR };
   return withDeadlockRetry(() => withTenant(session, async () => {
     const visible = await scope(session);
     const [existing] = await currentDb().select().from(customers).where(and(eq(customers.id, id), visible)).limit(1);

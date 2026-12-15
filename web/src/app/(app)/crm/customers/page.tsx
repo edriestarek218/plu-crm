@@ -5,6 +5,7 @@ import { createCustomerAction } from "@/app/crm-actions";
 import { redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
 import { canReadCustomers, customerChoices, listCustomers, seesAllCustomers } from "@/server/crm/customers";
+import { listGroups } from "@/server/crm/groups";
 import { customerCells, customerListQuery, customerTableQuery } from "@/server/crm/list-tables";
 import { hasGrant } from "@/server/access";
 import { listTableViews } from "@/server/table-views";
@@ -29,10 +30,11 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const activeKind = kinds.size === 1 ? [...kinds][0] : "";
   const segmentFilters = { ...table.filters };
   delete segmentFilters.kind;
-  const [listed, choices, views] = await Promise.all([
+  const [listed, choices, views, groups] = await Promise.all([
     listCustomers(session, listQuery),
     customerChoices(session),
     listTableViews(session, "crm.customers"),
+    listGroups(session),
   ]);
   if (!listed) redirect("/denied");
   const error = typeof params.error === "string" ? params.error : "";
@@ -48,6 +50,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     ...listed.columns.map((column) => ({ key: `f:${column.id}`, label: column.label, sortable: false, width: 160 })),
     ...(seesAllCustomers(session) ? [{ key: "assigned", label: "Assigned employee", filter: "select" as const, filterOnly: true, options: choices.employees.map((person) => ({ value: person.id, label: person.displayName })) }] : []),
     { key: "department", label: "Department", filter: "select", filterOnly: true, options: choices.departments.map((department) => ({ value: department.id, label: department.name })) },
+    { key: "group", label: "Group", filter: "select", filterOnly: true, options: groups.map((group) => ({ value: group.id, label: group.name })) },
     { key: "archived", label: "Archived", filter: "select", filterOnly: true, options: [{ value: "yes", label: "Show archived only" }] },
   ];
   return (
@@ -55,7 +58,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Customers"
         description="Browse individual and business customers."
-        actions={canWrite ? <FormDrawer label="Create customer"><CustomerForm action={createCustomerAction} employees={choices.employees} departments={choices.departments} submitLabel="Create customer" /></FormDrawer> : null}
+        actions={canWrite ? <><Link className="btn" data-variant="quiet" href="/crm/customers/duplicates">Duplicates</Link><Link className="btn" data-variant="quiet" href="/crm/customers/groups">Groups</Link><FormDrawer label="Create customer"><CustomerForm action={createCustomerAction} employees={choices.employees} departments={choices.departments} submitLabel="Create customer" /></FormDrawer></> : null}
       />
       <nav className="mb-4 flex flex-wrap gap-2" aria-label="Customer segments">
         {CUSTOMER_SEGMENTS.map(({ kind, label }) => {

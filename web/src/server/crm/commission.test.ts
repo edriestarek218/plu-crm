@@ -24,10 +24,10 @@ it("computes the draft executive payout at 95% achievement", () => {
     approvedTarget: "150000",
     targetCommission: "5000",
   });
-  expect(result.achievement).toBe("0.9500");
-  expect(result.payoutRate).toBe("0.80");
-  expect(result.estimatedPayout).toBe("4000.00");
-  expect(result.policyState).toBe("draft");
+  expect(result?.achievement).toBe("0.9500");
+  expect(result?.payoutRate).toBe("0.80");
+  expect(result?.estimatedPayout).toBe("4000.00");
+  expect(result?.policyState).toBe("draft");
 });
 
 it("computes the draft team-leader personal/team split example", () => {
@@ -36,6 +36,12 @@ it("computes the draft team-leader personal/team split example", () => {
     teamAchievement: "0.95",
     totalTargetCommission: "10000",
   });
-  expect(result.estimatedPayout).toBe("9000.00");
-  expect(result.policyState).toBe("draft");
+  expect(result?.estimatedPayout).toBe("9000.00");
+  expect(result?.policyState).toBe("draft");
+});
+
+it("gives a blank estimate, not 0, when the target is zero or an input is blank", () => {
+  expect(draftEstimatedCommission({ approvedSales: "1000", approvedTarget: "0", targetCommission: "5000" })).toBeNull();
+  expect(draftEstimatedCommission({ approvedSales: "1000", approvedTarget: "150000", targetCommission: null })).toBeNull();
+  expect(draftEstimatedCommission({ approvedSales: "", approvedTarget: "150000", targetCommission: "5000" })).toBeNull();
 });

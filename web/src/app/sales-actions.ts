@@ -24,11 +24,12 @@ export async function recordOrderAction(formData: FormData) {
     leadId: String(formData.get("leadId") ?? ""),
     orderDate: String(formData.get("orderDate") ?? ""),
     authorizedValue: String(formData.get("authorizedValue") ?? ""),
-    orderStatus: String(formData.get("orderStatus") ?? "requested"),
+    // A CRM user records a request; only the source system's integration may acknowledge, confirm or cancel it.
+    orderStatus: "requested",
     executionStatus: String(formData.get("executionStatus") ?? ""),
     invoiceReference: String(formData.get("invoiceReference") ?? ""),
     sourceVersion: String(formData.get("sourceVersion") ?? ""),
-    authoritative: formData.get("authoritative") === "1",
+    authoritative: false,
     expectedVersion: formData.get("expectedVersion") ? Number(formData.get("expectedVersion")) : undefined,
     idempotencyKey: String(formData.get("idempotencyKey") ?? ""),
   });
@@ -86,6 +87,7 @@ export async function saveTargetAction(formData: FormData) {
     periodLabel: String(formData.get("periodLabel") ?? ""),
     targetType: String(formData.get("targetType") ?? ""),
     targetValue: String(formData.get("targetValue") ?? ""),
+    targetCommission: String(formData.get("targetCommission") ?? ""),
   });
   if (!result.ok) back("/sales/targets", result.error);
   back("/sales/targets");

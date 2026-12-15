@@ -21,11 +21,20 @@ function legacyLinks(s: Session) {
   const links: { href: string; label: string; workspace: string }[] = [{ href: "/", label: "Dashboard", workspace: "Dashboard" }];
   links.push({ href: "/me", label: "My Workspace", workspace: "My Work" });
   if (hasGrant(s, "crm.tasks", "read") || hasGrant(s, "crm.followups", "read")) links.push({ href: "/crm/my-work", label: "My Work", workspace: "My Work" });
+  if (hasGrant(s, "daily_updates", "write") || hasGrant(s, "daily_updates", "review")) links.push({ href: "/daily-update", label: "Daily update", workspace: "My Work" });
+  if (hasGrant(s, "files", "read")) links.push({ href: "/files", label: "Files", workspace: "My Work" });
+  if (hasGrant(s, "organization.security", "read")) {
+    links.push({ href: "/admin/security/access-history", label: "Access history", workspace: "Settings" });
+    links.push({ href: "/admin/security/sessions", label: "Sessions", workspace: "Settings" });
+  }
+  if (hasGrant(s, "integration.tokens", "admin")) links.push({ href: "/admin/integrations", label: "Integrations", workspace: "Settings" });
+  if (hasGrant(s, "organization.backups", "read")) links.push({ href: "/admin/backups", label: "Backups", workspace: "Settings" });
   if (hasGrant(s, "crm.customers", "read")) links.push({ href: "/crm/customers", label: "Customers", workspace: "Customers" });
   if (hasGrant(s, "crm.contacts", "read")) links.push({ href: "/crm/contacts", label: "Contacts", workspace: "Customers" });
   if (hasGrant(s, "crm.leads", "read")) links.push({ href: "/crm/leads", label: "Leads", workspace: "Sales" });
   if (hasGrant(s, "crm.pipeline", "read")) links.push({ href: "/crm/pipeline", label: "Pipeline", workspace: "Sales" });
   if (hasGrant(s, "crm.tasks", "read")) links.push({ href: "/crm/tasks", label: "Tasks", workspace: "Sales" });
+  if (hasGrant(s, "crm.tasks", "read") || hasGrant(s, "crm.leads", "read")) links.push({ href: "/crm/calendar", label: "Calendar", workspace: "Sales" });
   if (hasGrant(s, "crm.followups", "read")) links.push({ href: "/crm/follow-ups", label: "Follow-ups", workspace: "Sales" });
   if (hasGrant(s, "crm.conversations", "read")) links.push({ href: "/crm/inbox", label: "Unified Inbox", workspace: "Service" });
   if (hasGrant(s, "crm.tickets", "read")) links.push({ href: "/crm/tickets", label: "Tickets", workspace: "Service" });
@@ -37,6 +46,8 @@ function legacyLinks(s: Session) {
   }
   if (hasGrant(s, "organization.users", "read")) links.push({ href: "/admin/access", label: "Access", workspace: "Employees" });
   if (hasGrant(s, "crm.conversations", "tenant") || hasGrant(s, "organization.users", "read")) links.push({ href: "/admin/supervision", label: "Supervision", workspace: "Employees" });
+  if (hasGrant(s, "requests", "read")) links.push({ href: "/requests", label: "Requests", workspace: "Employees" });
+  if (hasGrant(s, "crm.automation", "admin")) links.push({ href: "/admin/automation", label: "Routing and automation", workspace: "Employees" });
   if (hasGrant(s, "organization.settings", "read")) links.push({ href: "/settings/organization", label: "Organization", workspace: "Settings" });
   if (hasGrant(s, "sales.operations", "read") || hasGrant(s, "sales.orders", "read")) links.push({ href: "/sales", label: "Sales operations", workspace: "Sales" });
   if (hasGrant(s, "sales.orders", "read")) links.push({ href: "/sales/orders", label: "Order references", workspace: "Sales" });
@@ -45,17 +56,23 @@ function legacyLinks(s: Session) {
     links.push({ href: "/sales/handover", label: "Handover", workspace: "Sales" });
   }
   if (hasGrant(s, "sales.targets", "read")) links.push({ href: "/sales/targets", label: "Targets", workspace: "Sales" });
+  if (hasGrant(s, "sales.targets", "write") || hasGrant(s, "commission.disputes", "review")) links.push({ href: "/sales/commission", label: "Team commission (draft)", workspace: "Sales" });
   if (hasGrant(s, "operations.workspace", "read")) {
     links.push({ href: "/operations", label: "Operations", workspace: "Operations" });
     if (hasGrant(s, "operations.incidents", "read")) links.push({ href: "/operations/incidents", label: "Incident log", workspace: "Operations" });
     if (hasGrant(s, "operations.date_changes", "read")) links.push({ href: "/operations/date-changes", label: "Date changes", workspace: "Operations" });
+    links.push({ href: "/operations/quality", label: "Quality and approval", workspace: "Operations" });
+    links.push({ href: "/operations/materials", label: "Materials and waste", workspace: "Operations" });
+    links.push({ href: "/operations/training", label: "Training", workspace: "Operations" });
   }
   if (hasGrant(s, "marketing.campaigns", "read")) links.push({ href: "/marketing", label: "Campaigns", workspace: "Marketing" });
+  if (hasGrant(s, "marketing.templates", "read")) links.push({ href: "/marketing/outreach", label: "Outreach", workspace: "Marketing" });
   if (hasGrant(s, "partners.cases", "read")) links.push({ href: "/partners", label: "Partner cases", workspace: "Partners" });
   if (hasGrant(s, "performance.scorecards", "read") && (hasGrant(s, "performance.scorecards", "department") || hasGrant(s, "performance.scorecards", "tenant"))) {
     links.push({ href: "/performance", label: "Scorecards", workspace: "Employees" });
   }
   if (hasGrant(s, "performance.kpis", "read")) links.push({ href: "/performance/kpis", label: "KPI policies", workspace: "Employees" });
+  if (hasGrant(s, "performance.kpis", "read")) links.push({ href: "/performance/equations", label: "Equation library", workspace: "Employees" });
   if (hasGrant(s, "finance.invoices", "read")) links.push({ href: "/finance", label: "Finance", workspace: "Finance" });
   if (hasGrant(s, "owner.month_end", "read")) {
     links.push({ href: "/owner", label: "Overview", workspace: "Owner" });

@@ -4,6 +4,7 @@ import { recalculateAll } from "../invoices";
 import { withTenant } from "../tenant";
 import { rebuildReconciliation, syncFinanceExceptions } from "../finance/controls";
 import { confirmExchangeImport } from "../exchange/service";
+import { runCampaignSend } from "../marketing/outreach";
 import { finishJob, guardFence, renewLease, updateJobProgress, type ClaimedJob } from "./queue";
 
 export async function executeClaimedJob(job: ClaimedJob) {
@@ -24,7 +25,9 @@ export async function executeClaimedJob(job: ClaimedJob) {
   }, 15_000);
   try {
     await updateJobProgress(job.organization_id, job.id, fence, 5);
-    await withTenant(session, async () => {
+    // Campaign sends commit per recipient (see runCampaignSend), so they cannot run inside one tenant transaction.
+    if (job.job_type === "campaign.send") await runCampaignSend(job.organization_id, String(job.payload.sendId ?? ""));
+    else await withTenant(session, async () => {
       if (job.job_type === "finance.recalculate") {
         await recalculateAll();
         await syncFinanceExceptions();

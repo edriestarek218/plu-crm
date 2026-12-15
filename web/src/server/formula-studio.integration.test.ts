@@ -40,6 +40,7 @@ import { commitImport, stageImport } from "@/server/import-workbook";
 import { recalculateAll } from "@/server/invoices";
 import { TENANT_GRANTS } from "@/server/permissions";
 import { currentDb, withTenant } from "@/server/tenant";
+import { globalRoles } from "@/test/roles";
 
 const databaseUrl = process.env.DATABASE_URL ?? "";
 let devOrg = "";
@@ -65,7 +66,7 @@ beforeAll(async () => {
   await admin.end({ timeout: 5 });
   await appSql`select set_config('app.current_org', ${devOrg}, false)`;
   const passwordHash = await bcrypt.hash("test-password", 4);
-  const insertedRoles = await db.insert(roles).values([{ code: "owner" }, { code: "finance" }, { code: "platform_administrator" }]).returning();
+  const insertedRoles = await globalRoles(["owner", "finance", "platform_administrator"]);
   const roleId = Object.fromEntries(insertedRoles.map((role) => [role.code, role.id]));
   const inserted = await db
     .insert(users)
