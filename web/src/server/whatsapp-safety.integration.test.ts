@@ -10,7 +10,7 @@ import { dispatchPendingAiJob, queueAiSuggestion } from "@/server/crm/ai-handlin
 import { listInbox, setHandlingMode } from "@/server/crm/inbox";
 import { makeInboxWorkbook } from "@/server/crm/inbox-excel";
 import { processNextGrokIntake } from "@/server/crm/grok-intake-worker";
-import { receiveWhatsAppWebhook } from "@/server/crm/whatsapp";
+import { receiveWhatsAppWebhook, sendWhatsAppReply } from "@/server/crm/whatsapp";
 import { db, sql as appSql } from "@/server/db";
 import { aiDispatchJobs, conversations, organizationMemberships, roles, userRoles, users } from "@/server/db/schema";
 import { TENANT_GRANTS } from "@/server/permissions";
@@ -275,4 +275,23 @@ it("keeps the message and stages a request using local rules when Grok is unavai
     join whatsapp_order_requests r on r.source_message_id=j.message_id where j.external_message_ref=${id}`;
   expect(row).toMatchObject({ adapter_key: "rules", status: "requested" });
   expect(row.error_text).toContain("Grok extraction failed");
+});
+
+it("allows a retry with the same idempotency key after WhatsApp rejects a send", async () => {
+  const from = `2011${Date.now().toString().slice(-8)}`;
+  const messageId = `wamid.safety.retry.${Date.now()}`;
+  expect((await receiveWhatsAppWebhook(inbound(messageId, from, "Please call me back"))).received).toBe(1);
+  const [stored] = await admin<{ conversation_id: string }[]>`select conversation_id from messages where external_ref = ${messageId}`;
+  let [employee] = await admin<{ id: string }[]>`select id from employees where user_id = ${owner.userId} and organization_id = ${devOrg}`;
+  if (!employee) [employee] = await admin<{ id: string }[]>`insert into employees (organization_id, user_id, display_name) values (${devOrg}, ${owner.userId}, 'Safety Owner') returning id`;
+  await admin`update conversations set assigned_employee_id = ${employee.id} where id = ${stored.conversation_id}`;
+  await admin`update channels set connection_state = 'connected' where key = 'whatsapp' and organization_id = ${devOrg}`;
+  fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 190, message: "expired" } }), { status: 401 }));
+  fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ messages: [{ id: `wamid.out.${Date.now()}` }] }), { status: 200 }));
+  const input = { conversationId: stored.conversation_id, body: "We will call you shortly.", idempotencyKey: `retry-${Date.now()}` };
+  const first = await sendWhatsAppReply(owner, input);
+  expect(first.ok).toBe(false);
+  const second = await sendWhatsAppReply(owner, input);
+  expect(second).toMatchObject({ ok: true });
+  expect((await sendWhatsAppReply(owner, input))).toMatchObject({ ok: false, error: "This message was already sent." });
 });

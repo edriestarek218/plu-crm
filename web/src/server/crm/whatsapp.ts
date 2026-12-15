@@ -3,7 +3,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { hasGrant, type Session } from "../access";
 import { sql as pg } from "../db";
 import { channels, communicationIdentities, conversationEvents, conversations, customerActivities, employees, messages } from "../db/schema";
-import { finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
+import { finishIdempotency, noteChange, releaseIdempotency, reserveIdempotency } from "../ops/changes";
 import { currentDb, withOrganization, withTenant } from "../tenant";
 import { whatsappManualReplyEnabled, whatsappReceiveEnabled } from "./features";
 import { canReplyToConversation, conversationScope, nextConversationNumber } from "./inbox";
@@ -291,7 +291,10 @@ export async function sendWhatsAppReply(session: Session, input: { conversationI
   });
   if (!target.ok) return target;
   const sent = await sendText(target.recipient, body);
-  if (!sent.ok) return sent;
+  if (!sent.ok) {
+    await withTenant(session, () => releaseIdempotency(session, "whatsapp.send", input.idempotencyKey));
+    return sent;
+  }
   return withTenant(session, async () => {
     const [employee] = await currentDb().select().from(employees).where(eq(employees.userId, session.userId)).limit(1);
     const [created] = await currentDb().insert(messages).values({

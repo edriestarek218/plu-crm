@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Session } from "../access";
 import { changeEvents, idempotencyKeys } from "../db/schema";
 import { currentDb } from "../tenant";
@@ -36,6 +36,17 @@ export async function finishIdempotency(session: Session, operation: string, key
     eq(idempotencyKeys.actorId, session.userId),
     eq(idempotencyKeys.operation, operation),
     eq(idempotencyKeys.idempotencyKey, key.trim()),
+  ));
+}
+
+/** Frees a reservation that never produced a record, so the same request can be retried after a failure. */
+export async function releaseIdempotency(session: Session, operation: string, key: string | undefined) {
+  if (!key?.trim()) return;
+  await currentDb().delete(idempotencyKeys).where(and(
+    eq(idempotencyKeys.actorId, session.userId),
+    eq(idempotencyKeys.operation, operation),
+    eq(idempotencyKeys.idempotencyKey, key.trim()),
+    isNull(idempotencyKeys.recordId),
   ));
 }
 
