@@ -106,10 +106,10 @@ No migrations. All changes are in `web/src/server/**`, `web/src/app/**` and test
 
 **Files:**
 - Modify: `web/src/server/crm/leads.ts` (`createLead`, `updateLead` line ~200), `web/src/server/crm/work.ts` (`createTask`)
-- Test: `web/src/server/crm.integration.test.ts`
+- Test: `web/src/server/performance.integration.test.ts` (has sales and sales-manager accounts with employees and a pipeline)
 
 **Interfaces:**
-- Produces: `canAssignTo(session: Session, resource: "crm.leads" | "crm.tasks", employeeId: string | null): Promise<boolean>` in `web/src/server/crm/work.ts` (exported; must run inside `withTenant`).
+- Produces: `canAssignTo(session: Session, resource: "crm.leads" | "crm.tasks", employeeId: string | null): Promise<boolean>` in `web/src/server/crm/leads.ts` (exported; must run inside `withTenant`; `work.ts` already imports `leads.ts`, so placing it there avoids a circular import).
 
 - [ ] **Step 1: Write failing tests** with a `sales` session (has `crm.leads:write`, no `assign`):
   - `"refuses a sales member assigning a lead to a colleague"` → `{ ok: false, error: "Forbidden" }` on create and on update.

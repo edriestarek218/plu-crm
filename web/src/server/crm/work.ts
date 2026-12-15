@@ -4,7 +4,7 @@ import { customerActivities, customers, employees, followUps, leads, tasks } fro
 import { finishIdempotency, noteChange, reserveIdempotency } from "../ops/changes";
 import { currentDb, withTenant } from "../tenant";
 import { getCustomer } from "./customers";
-import { leadVisible, reportingDate } from "./leads";
+import { canAssignTo, leadVisible, reportingDate } from "./leads";
 
 async function actorEmployee(session: Session) {
   const [employee] = await currentDb().select().from(employees).where(eq(employees.userId, session.userId)).limit(1);
@@ -25,6 +25,7 @@ export async function createTask(session: Session, input: { title: string; descr
   if (!title) return { ok: false as const, error: "Enter a task title." };
   if (!input.customerId && !input.leadId) return { ok: false as const, error: "Link the task to a customer or a lead." };
   return withTenant(session, async () => {
+    if (!(await canAssignTo(session, "crm.tasks", input.assignedEmployeeId))) return { ok: false as const, error: "Forbidden" };
     let customerId = input.customerId || null;
     if (input.leadId) {
       const visible = await leadVisible(session);

@@ -133,11 +133,22 @@ async function resolveCustomer(session: Session, input: LeadInput) {
   return { ok: true as const, id: created.id };
 }
 
+/**
+ * Assigning work to someone else needs `<resource>:assign`. Without it a writer may only leave the record
+ * unassigned or assign it to their own employee record. Runs inside withTenant.
+ */
+export async function canAssignTo(session: Session, resource: "crm.leads" | "crm.tasks", employeeId: string | null | undefined) {
+  if (!employeeId || hasGrant(session, resource, "assign")) return true;
+  const [own] = await currentDb().select({ id: employees.id }).from(employees).where(eq(employees.userId, session.userId)).limit(1);
+  return own?.id === employeeId;
+}
+
 export async function createLead(session: Session, input: LeadInput) {
   if (!session.organizationId || !hasGrant(session, "crm.leads", "write")) return { ok: false as const, error: "Forbidden" };
   const title = input.title.trim();
   if (!title) return { ok: false as const, error: "Enter a lead title." };
   return withTenant(session, async () => {
+    if (!(await canAssignTo(session, "crm.leads", input.assignedEmployeeId))) return { ok: false as const, error: "Forbidden" };
     const customer = await resolveCustomer(session, input);
     if (!customer.ok) return customer;
     const pipeline = input.pipelineId
@@ -197,7 +208,7 @@ export async function updateLead(session: Session, id: string, input: LeadInput)
     if (!existing) return { ok: false as const, error: "Forbidden" };
     if (input.expectedVersion === undefined || input.expectedVersion !== existing.recordVersion) return { ok: false as const, conflict: true, error: CONFLICT };
     const assigneeChanged = (input.assignedEmployeeId || null) !== existing.assignedEmployeeId;
-    if (assigneeChanged && !hasGrant(session, "crm.leads", "assign") && !hasGrant(session, "crm.leads", "write")) {
+    if (assigneeChanged && !(await canAssignTo(session, "crm.leads", input.assignedEmployeeId))) {
       return { ok: false as const, error: "Forbidden" };
     }
     const [updated] = await currentDb().update(leads).set({

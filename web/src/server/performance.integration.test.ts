@@ -10,6 +10,8 @@ import { landingFor, TENANT_GRANTS } from "@/server/permissions";
 import { approveTarget, saveTarget, targetChoices } from "@/server/sales/operations";
 import { deleteTableView, listTableViews, saveTableView } from "@/server/table-views";
 import { measure } from "@/server/performance/metrics";
+import { createLead, updateLead } from "@/server/crm/leads";
+import { createTask } from "@/server/crm/work";
 import { withTenant } from "@/server/tenant";
 import {
   employeeScorecard, getKpiSet, listKpiSets, loadDraftKpiSets, newKpiVersion, recordScorecardSnapshot, reviewScorecardSnapshot, teamScorecards, transitionKpiSet, updateKpiItem,
@@ -345,5 +347,34 @@ describe("KPI measurement defects (gap closure phase 1)", () => {
     expect(won.denominator).toBe("1");
     expect(won.value).toBe("100.00");
     expect((await run("conversion_rate", p1)).value).toBeNull();
+  });
+});
+
+describe("assignment needs the assign grant (gap closure phase 1)", () => {
+  let pipelineId = "";
+  beforeAll(async () => {
+    const admin = postgres(databaseUrl, { max: 1 });
+    [{ id: pipelineId }] = await admin<{ id: string }[]>`select id from pipelines where organization_id = ${org} and key = 'lab'`;
+    await admin.end({ timeout: 5 });
+  });
+  it("refuses a sales member assigning a lead or task to a colleague", async () => {
+    const seller = people.seller.session;
+    const toColleague = await createLead(seller, { title: "Assign probe 1", pipelineId, newCustomerName: `Assign probe ${stamp} 1`, assignedEmployeeId: people.quiet.employeeId });
+    expect(toColleague).toMatchObject({ ok: false, error: "Forbidden" });
+    const own = await createLead(seller, { title: "Assign probe 2", pipelineId, newCustomerName: `Assign probe ${stamp} 2`, assignedEmployeeId: people.seller.employeeId });
+    expect(own.ok).toBe(true);
+    const unassigned = await createLead(seller, { title: "Assign probe 3", pipelineId, newCustomerName: `Assign probe ${stamp} 3` });
+    expect(unassigned.ok).toBe(true);
+    const id = (own as { id: string }).id;
+    const moved = await updateLead(seller, id, { title: "Assign probe 2", assignedEmployeeId: people.quiet.employeeId, expectedVersion: 1 });
+    expect(moved).toMatchObject({ ok: false, error: "Forbidden" });
+    const task = await createTask(seller, { title: "Assign probe task", leadId: id, assignedEmployeeId: people.quiet.employeeId });
+    expect(task).toMatchObject({ ok: false, error: "Forbidden" });
+    expect((await createTask(seller, { title: "Own task", leadId: id, assignedEmployeeId: people.seller.employeeId })).ok).toBe(true);
+  });
+
+  it("lets a sales manager assign a lead to a team member", async () => {
+    const result = await createLead(people.leader.session, { title: "Assign probe 4", pipelineId, newCustomerName: `Assign probe ${stamp} 4`, assignedEmployeeId: people.seller.employeeId });
+    expect(result.ok).toBe(true);
   });
 });
