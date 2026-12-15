@@ -403,7 +403,8 @@ export async function rebuildReconciliation(session: Session) {
   return withTenant(session, async () => {
     const database = currentDb();
     const expected = await database.select().from(expectedInvoices);
-    const invoices = await database.select().from(salesInvoices);
+    // Void and superseded copies are resolved duplicates; matching them would keep a resolved number "ambiguous" forever.
+    const invoices = await database.select().from(salesInvoices).where(excludedDispositionSql);
     const byDeptRef = new Map<string, typeof invoices>();
     for (const invoice of invoices) {
       const key = `${invoice.department}|${normalizeInvoiceRef(invoice.invoiceNumber)}`;

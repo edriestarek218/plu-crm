@@ -11,6 +11,7 @@ import {
   auditEvents,
   currentCalculations,
   datasets,
+  expectedInvoices,
   financeApprovals,
   financeExceptions,
   formulaDependencies,
@@ -20,12 +21,13 @@ import {
   invoiceDuplicateGroups,
   organizationMemberships,
   permissionGrants,
+  reconciliationCases,
   roles,
   salesInvoices,
   userRoles,
   users,
 } from "@/server/db/schema";
-import { reviewInvoice, syncFinanceExceptions } from "@/server/finance/controls";
+import { rebuildReconciliation, reviewInvoice, syncFinanceExceptions } from "@/server/finance/controls";
 import {
   approvalEligibility,
   differingFields,
@@ -268,6 +270,16 @@ describe("duplicate groups", () => {
     expect(totals?.verified).toMatchObject({ invoices: 1, amount: "4588.0000" });
     const approval = await withTenant(finance, () => currentDb().select().from(financeApprovals).where(eq(financeApprovals.subjectId, row426.id)).orderBy(desc(financeApprovals.createdAt)).limit(1));
     expect(approval[0].resultSnapshot).toMatchObject({ duplicate_count: "2.0000", effective_duplicate_count: 1, disposition: "valid" });
+  });
+
+  it("matches the valid copy once a duplicate group is resolved", async () => {
+    const valid = (await copies("#INV-DUP-2292")).find((row) => row.disposition === "valid")!;
+    const [expected] = await withTenant(finance, () => currentDb().insert(expectedInvoices).values({
+      department: valid.department, expectedReference: "#INV-DUP-2292", leadReference: valid.leadId, expectedAmount: valid.amount, sourceSystem: "Missing Invoice Control — test",
+    }).returning());
+    expect((await rebuildReconciliation(finance)).ok).toBe(true);
+    const [found] = await withTenant(finance, () => currentDb().select().from(reconciliationCases).where(eq(reconciliationCases.expectedInvoiceId, expected.id)));
+    expect(found).toMatchObject({ state: "matched", matchCount: 1, salesInvoiceId: valid.id });
   });
 
   it("reopens the group automatically when a new copy is imported and supersedes the approval", async () => {
