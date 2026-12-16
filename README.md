@@ -73,7 +73,8 @@ PLU is **not** an accounting, inventory, procurement or payment system. It store
 | Area | State |
 | --- | --- |
 | Next.js app with a TypeScript server layer | **Operational.** This is the business authority today. |
-| PostgreSQL schema (Drizzle migrations `0000` to `0023`) | Operational. Row-level security is forced on tenant tables. |
+| PostgreSQL schema (Drizzle migrations `0000` to `0029`) | Operational. Row-level security is forced on tenant tables. |
+| Gap closure phases 1–7 (2026-12-16) | Implemented: customer data and pipeline editor, tasks/calendar/requests/automation, email and campaigns, sessions/files/backups/integration tokens, JD operations and draft commission, and the equation library (E5–E107). Plans in [`docs/plans/`](docs/plans/). |
 | CRM, inbox, tickets, data exchange, finance, sales ops, admin, analytics | Implemented. Phases 01 to 09 are recorded in `docs/PHASE_*.md`. |
 | Role workspaces, KPIs, operations, marketing, partner control | Implemented in the finalization pass. See [`docs/finalization/FINAL_ACCEPTANCE_REPORT.md`](docs/finalization/FINAL_ACCEPTANCE_REPORT.md). |
 | Owner payroll and month-end | Implemented. Payroll uses the live Owner Payroll formulas, and month-end values are imported, not recomputed. |
@@ -650,6 +651,16 @@ npm run dev                      # http://localhost:3000
 
 A good first walkthrough: sign in as `owner@plu.local` for the executive overview, as `finance@plu.local` to import and review invoices, as `support@plu.local` for the inbox, and as `tech@plu.local` for Studio.
 
+### First real owner account
+
+There is no public sign-up. On a database without seed accounts, create the first owner once from `web/`:
+
+```bash
+DATABASE_URL=postgresql://plu:<password>@localhost:5433/plu npx tsx scripts/create-owner.mts --name "Your Name" --email you@example.com [--org plu-dev]
+```
+
+It prints a temporary password once (valid 24 hours, must be changed at first sign-in) and refuses an email that already exists. Everyone else is then created in the app under **Employees → Access**.
+
 ### npm scripts (`web/`)
 
 | Script | Purpose |
@@ -700,9 +711,23 @@ The web app reads `web/.env.local`. The template is [`web/.env.example`](web/.en
 | `EMAIL_ORGANIZATION_KEY` | `plu-dev` | Organization that receives inbound email |
 | `AI_EXTRACTION_ENABLED`, `AI_TICKET_POPULATION_ENABLED`, `AI_AUTO_REPLY_ENABLED`, `AI_COPILOT_ENABLED`, `GROQ_ENABLED`, `GROQ_API_KEY` | `false` | Other AI features. All stay off until approved. |
 
+Web tuning: `PLU_POOL_MAX` (connection pool size), `PLU_STATEMENT_TIMEOUT` (query timeout), `PLU_SEED_FIXTURES` (demo data for `npm run db:seed`), `TEST_DATABASE_URL` (tests).
+
 Rust backend variables: `PLU_API_BIND` (default `127.0.0.1:8080`), `PLU_POOL_MAX` (10), `PLU_POOL_ACQUIRE_TIMEOUT_SECS` (10), `PLU_STATEMENT_TIMEOUT_MS` (90000), and `APP_DATABASE_URL` / `DATABASE_URL`.
 
 Never commit `.env`, `.env.local`, credentials or client workbooks. `.gitignore` already excludes `*.xlsx`, `audit-raw/`, keys and secrets.
+
+### Before production
+
+| Item | Where it comes from |
+| --- | --- |
+| `AUTH_SECRET` | Generate it: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| Database passwords | Chosen by you (self-hosted: `POSTGRES_PASSWORD`, then `ALTER ROLE plu_app PASSWORD '...'`) or issued by a hosted provider. Put them in `DATABASE_URL` and `APP_DATABASE_URL`. |
+| Email | An SMTP provider with inbound webhooks (e.g. Postmark or Mailgun) gives `SMTP_URL`; add its SPF/DKIM records to your domain. Inbound mail needs a small adapter from the provider's format to `POST /api/email/inbound`. |
+| WhatsApp | Meta Business app: access token, phone number ID, app secret, and your own webhook verify token. |
+| Backups | Copy `PLU_BACKUP_DIR` off the server. |
+| Docker images | Rebuild and test (`docker compose build`): Phase 5 changed the Dockerfile and volumes. |
+| `PLU_ALLOW_DEV_SECRETS` | Unset. `AUTH_COOKIE_SECURE` unset (secure cookies) behind HTTPS. |
 
 ---
 
@@ -737,7 +762,8 @@ npx playwright test
 - Vitest runs serially (`maxWorkers: 1`). Tests that need Postgres are named `*.integration.test.ts`. Pure unit tests (the formula engine, percentages, periods, ownership, navigation, AI handling) run without a database.
 - Playwright uses Chromium. Set `PLU_BROWSER_CHANNEL=msedge` (or another installed channel) if the bundled Chromium isn't installed.
 - Specs cover customers, CRM, exchange, invoices, duplicates, every phase, and `roles.spec.ts`, which signs in as every role and checks what each one can open and is refused.
-- Last recorded results (2026-12-08): `tsc` clean, Vitest 37 files and 204 tests passed, production build succeeded. In the latest full Playwright run, 10 specs failed because the shared helper in `e2e/workspace.ts` still looks for the old "Search workspaces" button that the new shell replaced. The helper needs updating. It is not an application defect.
+- Last recorded results (2026-12-16): `tsc` clean, ESLint 0 errors, Vitest 49 files and 305 tests passed, production build succeeded (97 pages). Playwright was not re-run for the gap-closure pages.
+- Earlier (2026-12-08): Vitest 37 files and 204 tests passed. In the latest full Playwright run, 10 specs failed because the shared helper in `e2e/workspace.ts` still looks for the old "Search workspaces" button that the new shell replaced. The helper needs updating. It is not an application defect.
 - Load testing: `web/scripts/http-load.mjs`. Earlier results are in `docs/phase0*-http-load*.json` and [`docs/CONCURRENCY_AND_LOAD_TEST_REPORT.md`](docs/CONCURRENCY_AND_LOAD_TEST_REPORT.md).
 - Workbook parity (read-only): `npx tsx scripts/verify-workbook-parity.ts`, output in [`docs/finalization/workbook-parity.json`](docs/finalization/workbook-parity.json).
 
@@ -840,7 +866,15 @@ These items are waiting on the client, not on engineering. Nothing has been gues
 | BM-1 | Arabic | Shell and layout are RTL. Page bodies are still English. |
 | Access | The generic Employee template can read the inbox, leads and tickets | Owner review before narrowing it |
 
-Gap closure is tracked in [`TECH_PLAN_GAP_CLOSURE.md`](TECH_PLAN_GAP_CLOSURE.md). Phase 1 (defects) is recorded in [`docs/finalization/PHASE1_GAP_FIXES.md`](docs/finalization/PHASE1_GAP_FIXES.md).
+Gap closure is tracked in [`TECH_PLAN_GAP_CLOSURE.md`](TECH_PLAN_GAP_CLOSURE.md). Phase 1 (defects) is recorded in [`docs/finalization/PHASE1_GAP_FIXES.md`](docs/finalization/PHASE1_GAP_FIXES.md); phases 2–7 in [`docs/plans/`](docs/plans/).
+
+Still open after gap closure:
+
+- **Business decisions:** commission policy (Q-01), which date puts an invoice in a month (Q-16), owner payroll approval (Q-17), the 8% / 7% margin warnings (Q-20), month lock (Q-21), KPI weights and ramp targets, and "qualified lead". The related screens show "draft" until decided.
+- **Data not captured yet:** website-order flag; chocolate, topper and gift add-ons; attendance, event closure, shift task standards, florist assignments; supply purchases (from the ERP).
+- **Built but not shown:** 42 equations are implemented and tested in `web/src/server/equations/` but not yet on any dashboard or report.
+- **Skipped on purpose:** full Arabic translation of page text, email template variables and bounce tracking, technical-approval notifications, per-file access rules (access is per folder), purging deleted files from disk.
+- **Out of scope:** invoices, stock, POS and payments belong to the ERP.
 
 Not built yet: subscription interest (FL-12), the PR tracker (MK-4), and in-app help (BM-6). The full list is in [`docs/finalization/REQUIREMENTS_TRACEABILITY_MATRIX.md`](docs/finalization/REQUIREMENTS_TRACEABILITY_MATRIX.md) and [`docs/OPEN_BUSINESS_DECISIONS.md`](docs/OPEN_BUSINESS_DECISIONS.md).
 
